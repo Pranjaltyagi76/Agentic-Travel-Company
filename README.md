@@ -1,0 +1,199 @@
+<div align="center">
+
+# ✈️ AI Travel Company
+
+### An autonomous multi-agent system that plans, prices, and revises real trips — like a travel agency staffed entirely by AI.
+
+*12 specialized AI agents collaborate on a LangGraph workflow — researching flights, hotels, visas, weather, deals and itineraries in parallel, then reviewing their own work and pausing for **you** to approve or request changes.*
+
+<br/>
+
+[![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-0.6-1C3C3C?logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
+[![Groq](https://img.shields.io/badge/Groq-LLaMA_3.3_70B-F55036?logo=meta&logoColor=white)](https://groq.com/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-1.46-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![Tests](https://img.shields.io/badge/tests-71_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
+[![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
+[![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+
+</div>
+
+---
+
+> **🎬 Demo**
+>
+> ![demo](docs/demo.gif)
+> *Replace with a 20–30s screen recording of a full plan → review → revise cycle.*
+
+---
+
+## 🌟 Why this project stands out
+
+Most "AI travel planner" demos are a single prompt in a loop. This is a **stateful, multi-agent company** with the engineering to match:
+
+- 🧠 **True multi-agent orchestration** on **LangGraph** — a supervisor/critic hierarchy over 10 worker agents.
+- ⚡ **Parallel execution** — the 7 research agents fan out and run concurrently, then join (≈3–5× faster than a serial chain).
+- 🙋 **Real human-in-the-loop** — the graph genuinely **pauses** at a review step (`interrupt`), then **resumes** on your decision, all on a **durable SQLite checkpointer** (survives restarts).
+- 🔄 **Graph-native revision loop** — reject a plan and the graph re-plans just the affected parts, re-reviews, and pauses again.
+- 🛫 **Real inventory** — live flights & hotels from the **Amadeus** API, with an honest **“Verified vs Estimated”** badge so fabricated data never masquerades as real.
+- 🛡️ **Guardrails** — every LLM/tool output is **Pydantic-validated**, with automatic **JSON-retry** and a **model fallback** on rate limits.
+- 📊 **Observability** — per-run **token & cost tracking**; optional LangSmith tracing.
+
+Built, hardened, and covered by **71 automated tests** with CI and a Dockerfile.
+
+---
+
+## ✨ Features
+
+| | |
+|---|---|
+| 🧭 **Natural-language planning** | "Trip to Paris for 6 days under 3 lakhs" → a complete, costed itinerary |
+| ✈️🏨 **Real flights & hotels** | Amadeus Self-Service API, prices normalized to INR |
+| 🗺️ **Interactive map** | Day-by-day route plotted with Folium (with offline city fallback) |
+| 📄 **PDF export** | One-click branded travel-plan download (ReportLab) |
+| 🔴 **Live agent streaming** | Watch each agent finish in real time instead of a spinner |
+| 💾 **Saved & shareable trips** | Per-user history + a share ID anyone can open |
+| 🧠 **Semantic memory** | TF-IDF retrieval learns from *relevant* past trips, not just exact matches |
+| ⚡ **Result caching** | Repeated searches skip the network/LLM round-trip |
+| 🛡️ **Data honesty** | Verified/Estimated badges + `success` that means real success |
+
+---
+
+## 🏗️ Architecture
+
+A `StateGraph` where agents share a typed `CompanyState`. Research agents fan out from the planner and join at the supervisor; the run **interrupts** for human review and loops on rejection.
+
+```mermaid
+flowchart TD
+    U([📝 User Query]) --> M[🧠 Memory Agent]
+    M --> P[📋 Planner Agent]
+
+    P --> B[💰 Budget]
+    P --> F[✈️ Flight]
+    P --> H[🏨 Hotel]
+    P --> V[🛂 Visa]
+    P --> W[🌤️ Weather]
+    P --> D[🏷️ Deals]
+    P --> I[🗺️ Itinerary]
+
+    B & F & H & V & W & D & I --> S[🧑‍💼 Supervisor]
+    S --> C[🔍 Critic]
+    C --> HR{🙋 Human Review}
+
+    HR -->|✅ Approve| DONE([🎉 Final Plan])
+    HR -->|❌ Reject| R[🔄 Revision Agent]
+    R --> S
+
+    style U fill:#1f4e79,color:#fff
+    style DONE fill:#2e7d32,color:#fff
+    style HR fill:#b8860b,color:#fff
+```
+
+**Design highlights**
+- **Merge reducers** on shared state keys make the parallel fan-out collision-free.
+- **`interrupt_before` + `SqliteSaver`** give durable, resumable human-in-the-loop.
+- **Tool fallback chain:** Amadeus → Tavily+LLM → LLM → placeholder, each validated; only genuine successes are cached.
+
+---
+
+## 🛠️ Tech Stack
+
+**Orchestration:** LangGraph · LangChain
+**LLM:** Groq — LLaMA 3.3 70B (with LLaMA 3.1 8B fallback)
+**Data APIs:** Amadeus (flights/hotels) · Tavily (search) · OpenWeather · Nominatim/Geopy
+**UI:** Streamlit · Folium · Matplotlib
+**Persistence:** SQLite (checkpoints, cache, trips)
+**Validation & Docs:** Pydantic · ReportLab (PDF)
+**Quality:** Pytest · GitHub Actions · Docker
+
+---
+
+## 🚀 Getting Started
+
+### 1. Clone & install
+```bash
+git clone https://github.com/YOUR-USERNAME/ai-travel-company.git
+cd ai-travel-company
+python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### 2. Configure keys
+```bash
+cp .env.example .env
+```
+Fill in `.env` (free tiers available for all):
+
+| Key | Purpose | Required |
+|---|---|---|
+| `GROQ_API_KEY` | LLM (Groq) | ✅ |
+| `TAVILY_API_KEY` | Web search | ✅ |
+| `OPENWEATHER_API_KEY` | Weather | ✅ |
+| `AMADEUS_API_KEY` / `AMADEUS_API_SECRET` | Real flights & hotels | optional |
+
+*Without Amadeus keys the app still works — it falls back to search + LLM and labels results “Estimated.”*
+
+### 3. Run
+```bash
+streamlit run frontend.py
+```
+
+### 🐳 Or with Docker
+```bash
+docker build -t ai-travel-company .
+docker run --env-file .env -p 8501:8501 ai-travel-company
+```
+
+---
+
+## 🧪 Testing & CI
+
+```bash
+pytest
+```
+
+**71 tests**, fully hermetic (no network, no API keys), covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, Amadeus normalizers, caching, semantic memory, saved trips, and PDF export. Every push runs them via **GitHub Actions**.
+
+---
+
+## 📁 Project Structure
+
+```
+ai-travel-company/
+├── agents/          # 12 agents: planner, research (flight/hotel/…), supervisor, critic, revision
+├── tools/           # Amadeus client, tool wrappers, validation, cache, tool manager
+├── graph/           # LangGraph workflow + runner (streaming, interrupt/resume)
+├── state/           # Typed CompanyState + merge reducers
+├── memory/          # Checkpoints, semantic memory, saved-trip store
+├── ui/              # Map, metrics panel, PDF export
+├── config/          # LLM (+ fallback), settings, metrics, logging
+├── tests/           # 71 pytest tests
+├── frontend.py      # Streamlit app
+├── Dockerfile · .github/workflows/ci.yml
+```
+
+---
+
+## 🗺️ Roadmap
+
+- [ ] Production Amadeus inventory + live FX conversion
+- [ ] Embedding-based vector memory (drop-in behind `retrieve_similar`)
+- [ ] Real authentication for accounts
+- [ ] Modularize the Streamlit UI
+
+---
+
+## 👤 Author
+
+**Pranjal Tyagi** — [GitHub](https://github.com/YOUR-USERNAME) · [LinkedIn](https://linkedin.com/in/YOUR-PROFILE)
+
+<div align="center">
+
+If this project impressed you, consider giving it a ⭐
+
+</div>
+
+## 📄 License
+
+Released under the [MIT License](LICENSE).
