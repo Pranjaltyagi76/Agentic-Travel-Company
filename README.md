@@ -186,7 +186,7 @@ ai-travel-company/
 
 ## 👤 Author
 
-**Pranjal Tyagi** — [GitHub](https://github.com/YOUR-USERNAME) · [LinkedIn](https://linkedin.com/in/YOUR-PROFILE)
+**Pranjal Tyagi** — [GitHub](https://github.com/Pranjaltyagi76) · [LinkedIn](https://www.linkedin.com/in/pranjal-tyagi200508/)
 
 <div align="center">
 
@@ -196,4 +196,4 @@ If this project impressed you, consider giving it a ⭐
 
 ## 📄 License
 
-Released under the [MIT License](LICENSE).
+will add it in Future
