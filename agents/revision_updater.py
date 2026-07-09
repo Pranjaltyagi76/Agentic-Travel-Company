@@ -1,0 +1,135 @@
+def update_requirements(
+
+    requirements,
+
+    revision_request
+
+):
+
+    updated = requirements.copy()
+
+    if (
+
+        revision_request.get(
+
+            "days"
+
+        )
+
+        is not None
+
+    ):
+
+        updated["days"] = (
+
+            revision_request.get(
+
+                "days"
+
+            )
+
+        )
+
+    if (
+
+        revision_request.get(
+
+            "budget"
+
+        )
+
+        is not None
+
+    ):
+
+        updated["budget"] = (
+
+            revision_request.get(
+
+                "budget"
+
+            )
+
+        )
+
+    if (
+
+        revision_request.get(
+
+            "destination"
+
+        )
+
+    ):
+
+        updated["destination"] = (
+
+            revision_request.get(
+
+                "destination"
+
+            )
+
+        )
+
+    if (
+
+        revision_request.get(
+
+            "hotel_preference"
+
+        )
+
+    ):
+
+        updated["hotel_preference"] = (
+
+            revision_request.get(
+
+                "hotel_preference"
+
+            )
+
+        )
+
+    if (
+
+        revision_request.get(
+
+            "transport_preference"
+
+        )
+
+    ):
+
+        updated["transport_preference"] = (
+
+            revision_request.get(
+
+                "transport_preference"
+
+            )
+
+        )
+
+    if (
+
+        revision_request.get(
+
+            "travel_style"
+
+        )
+
+    ):
+
+        updated["travel_style"] = (
+
+            revision_request.get(
+
+                "travel_style"
+
+            )
+
+        )
+
+    return updated

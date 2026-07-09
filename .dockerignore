@@ -1,0 +1,15 @@
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.git/
+.github/
+.env
+.env.*
+logs/
+travel_plans/
+memory/company_memory.json
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.md

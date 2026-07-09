@@ -1,0 +1,596 @@
+from memory.activity_logger import (
+    log_activity
+)
+from memory.message_board import (
+    send_agent_message
+)
+from memory.stream_events import (
+    create_event
+)
+from config.llm import (
+    llm
+)
+
+from config.json_parser import (
+
+    parse_llm_json
+
+)
+
+def llm_critic_review(
+
+    critic_report,
+
+    budget_report,
+
+    flight_options,
+
+    hotel_options,
+
+    visa_report,
+
+    weather_report
+
+):
+
+    prompt = f"""
+You are an Independent Travel Quality Auditor.
+
+Review the complete travel plan.
+
+Return ONLY valid JSON.
+
+Schema
+
+{{
+    "critic_score":0,
+
+    "critic_verdict":"",
+
+    "strengths":[
+
+        ""
+
+    ],
+
+    "weaknesses":[
+
+        ""
+
+    ],
+
+    "recommendations":[
+
+        ""
+
+    ]
+}}
+
+Audit Report
+
+{critic_report}
+
+Budget Report
+
+{budget_report}
+
+Flight Options
+
+{flight_options}
+
+Hotel Options
+
+{hotel_options}
+
+Visa Report
+
+{visa_report}
+
+Weather Report
+
+{weather_report}
+"""
+
+    try:
+
+        response = llm.invoke(
+
+            prompt
+
+        )
+
+        content = response.content.strip()
+
+        result = parse_llm_json(
+
+            content
+
+        ) 
+        if result is None:
+
+            return None
+
+        return result
+
+    except Exception:
+
+        return {}
+
+def critic_agent(state):
+
+    budget_report = state.get(
+        "budget_report",
+        {}
+    )
+    flight_options = state.get(
+        "flight_options",
+        []
+    )
+    hotel_options = state.get(
+        "hotel_options",
+        []
+    )
+    visa_report = state.get(
+        "visa_report",
+        {}
+    )
+    weather_report = state.get(
+        "weather_report",
+        {}
+    )
+    quality_score = 100
+    budget_audit = {
+
+        "status":
+        "PASS",
+
+        "remarks":
+        "Budget looks reasonable"
+    }
+    flight_audit = {
+        "status":
+        "PASS",
+        "remarks":
+        "Flight options look valid"
+    }
+    hotel_audit = {
+
+        "status":
+        "PASS",
+
+        "remarks":
+        "Hotel options look valid"
+    }
+    visa_audit = {
+
+        "status":
+        "PASS",
+
+        "remarks":
+        "Visa information looks valid"
+    }
+    weather_audit = {
+
+        "status":
+        "PASS",
+
+        "remarks":
+        "Weather information looks valid"
+    }
+
+    if (
+        budget_report.get(
+            "budget_status"
+        )
+        ==
+        "Over Budget"
+    ):
+
+        budget_audit = {
+
+            "status":
+            "FAIL",
+
+            "remarks":
+            "Trip exceeds user budget"
+        }
+        quality_score -= 20
+
+    if not flight_options:
+
+        flight_audit = {
+
+            "status":
+            "FAIL",
+
+            "remarks":
+            "No flight options available"
+        }
+
+        quality_score -= 20
+
+    else:
+
+        first_flight = flight_options[0]
+
+        if (
+
+            first_flight.get(
+                "estimated_price",
+                0
+            )
+
+            <=
+
+            0
+
+        ):
+
+            flight_audit = {
+
+                "status":
+                "FAIL",
+
+                "remarks":
+                "Invalid flight pricing"
+            }
+
+            quality_score -= 10
+
+    if not hotel_options:
+
+        hotel_audit = {
+
+            "status":
+            "FAIL",
+
+            "remarks":
+            "No hotel options available"
+        }
+
+        quality_score -= 20
+
+    else:
+
+        first_hotel = hotel_options[0]
+
+        if (
+
+            first_hotel.get(
+                "price_per_night",
+                0
+            )
+
+            <=
+
+            0
+
+        ):
+
+            hotel_audit = {
+
+                "status":
+                "FAIL",
+
+                "remarks":
+                "Invalid hotel pricing"
+            }
+
+            quality_score -= 10
+
+    if not visa_report:
+
+        visa_audit = {
+
+            "status":
+            "FAIL",
+
+            "remarks":
+            "Visa report missing"
+        }
+
+        quality_score -= 20
+
+    else:
+
+        if (
+
+            "visa_required"
+            not in
+            visa_report
+
+        ):
+
+            visa_audit = {
+
+                "status":
+                "FAIL",
+
+                "remarks":
+                "Incomplete visa information"
+            }
+
+            quality_score -= 10
+
+    if not weather_report:
+
+        weather_audit = {
+
+            "status":
+            "FAIL",
+
+            "remarks":
+            "Weather report missing"
+        }
+
+        quality_score -= 20
+
+    else:
+
+        if (
+
+            "temperature"
+            not in
+            weather_report
+
+        ):
+
+            weather_audit = {
+
+                "status":
+                "FAIL",
+
+                "remarks":
+                "Incomplete weather information"
+            }
+
+            quality_score -= 10
+
+        elif (
+
+            "condition"
+            not in
+            weather_report
+
+        ):
+
+            weather_audit = {
+
+                "status":
+                "FAIL",
+
+                "remarks":
+                "Weather condition missing"
+            }
+
+            quality_score -= 10
+
+    critic_report = {
+
+        "budget_audit":
+        budget_audit,
+
+        "flight_audit":
+        flight_audit,
+
+        "hotel_audit":
+        hotel_audit,
+
+        "visa_audit":
+        visa_audit,
+
+        "weather_audit":
+        weather_audit
+    }
+    llm_review = llm_critic_review(
+
+        critic_report,
+
+        budget_report,
+
+        flight_options,
+
+        hotel_options,
+
+        visa_report,
+
+        weather_report
+
+    )
+
+    audit_results = [
+
+        budget_audit["status"],
+
+        flight_audit["status"],
+
+        hotel_audit["status"],
+
+        visa_audit["status"],
+
+        weather_audit["status"]
+
+    ]
+
+    passed_audits = len(
+
+        [
+
+            audit
+
+            for audit in audit_results
+
+            if audit == "PASS"
+
+        ]
+
+    )
+
+    total_audits = len(
+        audit_results
+    )
+
+    critic_score = int(
+
+        (
+            passed_audits
+            /
+            total_audits
+        )
+
+        * 100
+
+    )
+
+    rule_based_verdict = "REJECTED"
+
+    if critic_score >= 80:
+
+        rule_based_verdict = "APPROVED"
+
+    elif critic_score >= 60:
+
+        rule_based_verdict = "WARNING"
+
+    critic_score = llm_review.get(
+
+        "critic_score",
+
+        critic_score
+
+    )
+
+    critic_verdict = llm_review.get(
+
+        "critic_verdict",
+
+        rule_based_verdict
+
+    )
+
+    activities = log_activity(
+        state,
+        "Critic Agent",
+        "Reviewing travel plan"
+    )
+
+    messages = send_agent_message(
+        state,
+        "Critic Agent",
+        "Supervisor Agent",
+        "Starting independent review"
+    )
+
+    events = []
+
+    events.append(
+        create_event(
+            "critic_review",
+            "Critic Agent",
+            "Review started"
+        )
+    )
+
+    return {
+
+        "critic_report":
+        {
+
+            **critic_report,
+
+            "critic_score":
+            critic_score,
+
+            "critic_verdict":
+            critic_verdict,
+
+            "passed_audits":
+            passed_audits,
+
+            "total_audits":
+            total_audits,
+
+            "strengths":
+
+            llm_review.get(
+
+                "strengths",
+
+                []
+
+            ),
+
+            "weaknesses":
+
+            llm_review.get(
+
+                "weaknesses",
+
+                []
+
+            ),
+
+            "recommendations":
+
+            llm_review.get(
+
+                "recommendations",
+
+                []
+
+            )
+        },
+
+        "critic_score":
+        critic_score,
+
+        "critic_verdict":
+        critic_verdict,
+
+        "critic_feedback":
+
+        llm_review.get(
+
+            "recommendations",
+
+            [
+
+                budget_audit["remarks"],
+
+                flight_audit["remarks"],
+
+                hotel_audit["remarks"],
+
+                visa_audit["remarks"],
+
+                weather_audit["remarks"],
+
+                f"Overall Verdict: {critic_verdict}",
+
+                f"Score: {critic_score}/100"
+
+            ]
+
+        ),
+
+        "activity_log":
+        activities,
+
+        "agent_messages":
+        messages,
+
+        "events":
+        events,
+
+        "active_agent":
+        "Critic Agent",
+        "completed_agents":
+        state.get(
+            "completed_agents",
+            []
+        )
+        +
+        [
+            "Critic Agent"
+        ]
+    }
