@@ -24,8 +24,6 @@
 > **🎬 Demo**
 >
 > ![demo](docs/demo.gif)
-> *Replace with a 20–30s screen recording of a full plan → review → revise cycle.*
-
 ---
 
 ## 🌟 Why this project stands out
