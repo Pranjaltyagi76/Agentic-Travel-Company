@@ -1,0 +1,140 @@
+{
+  "description": "Evaluation request set for the AI Travel Company multi-agent workflow. Each item has the natural-language query sent to the graph plus the ground-truth fields (days, budget in INR, destination, travelers, constraint) used to score budget adherence and structural validity. Budgets are the user's STATED budget in rupees.",
+  "requests": [
+    {
+      "id": 1,
+      "query": "Plan a 6 day trip to Paris for 2 people from Delhi with a budget of 3 lakhs. We prefer vegetarian food.",
+      "destination": "Paris",
+      "days": 6,
+      "budget": 300000,
+      "travelers": 2,
+      "constraint": "vegetarian"
+    },
+    {
+      "id": 2,
+      "query": "Plan a 5 day Goa trip for a solo traveler under 40000, focused on beaches and nightlife.",
+      "destination": "Goa",
+      "days": 5,
+      "budget": 40000,
+      "travelers": 1,
+      "constraint": "solo"
+    },
+    {
+      "id": 3,
+      "query": "Plan a 10 day trip to Tokyo for a family of 4 with a budget of 8 lakh, with kid friendly activities.",
+      "destination": "Tokyo",
+      "days": 10,
+      "budget": 800000,
+      "travelers": 4,
+      "constraint": "family with kids"
+    },
+    {
+      "id": 4,
+      "query": "Plan a wheelchair accessible 4 day trip to Dubai for 2 senior citizens with a budget of 2.5 lakh.",
+      "destination": "Dubai",
+      "days": 4,
+      "budget": 250000,
+      "travelers": 2,
+      "constraint": "wheelchair accessible"
+    },
+    {
+      "id": 5,
+      "query": "Plan a 7 day Bali honeymoon for a couple under 4 lakhs, romantic and relaxing.",
+      "destination": "Bali",
+      "days": 7,
+      "budget": 400000,
+      "travelers": 2,
+      "constraint": "honeymoon"
+    },
+    {
+      "id": 6,
+      "query": "Plan a 3 day trip to Jaipur for 2 people under 25000 with heritage sightseeing.",
+      "destination": "Jaipur",
+      "days": 3,
+      "budget": 25000,
+      "travelers": 2,
+      "constraint": "heritage"
+    },
+    {
+      "id": 7,
+      "query": "Plan a 14 day trip to Rome for 2 people with a budget of 10 lakh, focused on history and food.",
+      "destination": "Rome",
+      "days": 14,
+      "budget": 1000000,
+      "travelers": 2,
+      "constraint": "history and food"
+    },
+    {
+      "id": 8,
+      "query": "Plan a 5 day vegetarian trip to Bangkok for 3 friends under 1.5 lakh.",
+      "destination": "Bangkok",
+      "days": 5,
+      "budget": 150000,
+      "travelers": 3,
+      "constraint": "vegetarian"
+    },
+    {
+      "id": 9,
+      "query": "Plan an 8 day Kerala backwaters trip for a family of 5 under 2 lakh with accessible transport.",
+      "destination": "Kerala",
+      "days": 8,
+      "budget": 200000,
+      "travelers": 5,
+      "constraint": "accessible transport"
+    },
+    {
+      "id": 10,
+      "query": "Plan a 4 day trip to Singapore for 2 people under 3 lakh with shopping and city tours.",
+      "destination": "Singapore",
+      "days": 4,
+      "budget": 300000,
+      "travelers": 2,
+      "constraint": "shopping"
+    },
+    {
+      "id": 11,
+      "query": "Plan a 6 day Manali adventure trip for 4 friends under 80000 with trekking and camping.",
+      "destination": "Manali",
+      "days": 6,
+      "budget": 80000,
+      "travelers": 4,
+      "constraint": "adventure"
+    },
+    {
+      "id": 12,
+      "query": "Plan a 9 day Istanbul cultural trip for 2 people with a budget of 5 lakh and vegetarian meals.",
+      "destination": "Istanbul",
+      "days": 9,
+      "budget": 500000,
+      "travelers": 2,
+      "constraint": "vegetarian"
+    },
+    {
+      "id": 13,
+      "query": "Plan a 3 day solo trip to Barcelona under 2 lakh focused on art and architecture.",
+      "destination": "Barcelona",
+      "days": 3,
+      "budget": 200000,
+      "travelers": 1,
+      "constraint": "solo, art"
+    },
+    {
+      "id": 14,
+      "query": "Plan a 12 day trip to Sydney for a couple with a budget of 12 lakh.",
+      "destination": "Sydney",
+      "days": 12,
+      "budget": 1200000,
+      "travelers": 2,
+      "constraint": "none"
+    },
+    {
+      "id": 15,
+      "query": "Plan a 7 day trip to New York for 2 people under 6 lakh with Broadway and museums.",
+      "destination": "New York",
+      "days": 7,
+      "budget": 600000,
+      "travelers": 2,
+      "constraint": "broadway, museums"
+    }
+  ]
+}

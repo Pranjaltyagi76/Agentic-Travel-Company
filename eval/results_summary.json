@@ -1,0 +1,16 @@
+{
+  "generated_utc": "2026-07-13T19:15:49.580733+00:00",
+  "total_requests": 15,
+  "runs_completed_without_exception": 12,
+  "runs_failed_with_exception": 3,
+  "median_latency_s": 70.56,
+  "median_llm_calls": 9.5,
+  "median_total_tokens": 15688.5,
+  "median_input_tokens": 12554.0,
+  "median_output_tokens": 2886.5,
+  "completion_rate_all7_pct": 100.0,
+  "budget_adherence_pct": 83.3,
+  "structural_validity_pct": 100.0,
+  "median_tool_fallbacks": 0.0,
+  "total_tool_fallbacks": 11
+}
