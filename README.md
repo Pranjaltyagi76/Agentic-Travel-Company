@@ -21,9 +21,13 @@
 
 ---
 
+<!-- Demo: record a short walkthrough (e.g. with ScreenToGif or LICEcap),
+     save it as docs/demo.gif, and restore this block:
+
 > **🎬 Demo**
 >
 > ![demo](docs/demo.gif)
+-->
 ---
 
 ## 🌟 Why this project stands out
