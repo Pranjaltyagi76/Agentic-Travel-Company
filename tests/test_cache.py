@@ -1,5 +1,9 @@
 """TTL cache + tool-manager caching."""
 
+import json
+import time
+
+import tools.cache as cache_mod
 import tools.tool_manager as tmmod
 from tools.tool_manager import ToolManager
 from tools.cache import TTLCache, make_key
@@ -14,16 +18,57 @@ def test_get_set_roundtrip():
     assert c.get("k") == {"a": 1}
 
 
-def test_expired_entry_returns_none():
+def test_expired_entry_returns_none(monkeypatch):
     c = TTLCache(":memory:")
-    c.set("k", "v", ttl=-1)          # already in the past
+    c.set("k", "v", ttl=60)
+    assert c.get("k") == "v"
+
+    # Jump past the expiry rather than sleeping. Capture the real clock
+    # first — cache_mod.time IS the time module, so the lambda would recurse.
+    _now = time.time()
+    monkeypatch.setattr(cache_mod.time, "time", lambda: _now + 3600)
     assert c.get("k") is None
 
 
-def test_ttl_zero_means_no_expiry():
+def test_non_positive_ttl_disables_caching():
+    """CACHE_TTL_SECONDS=0 must mean 'off', not 'cache forever'."""
     c = TTLCache(":memory:")
     c.set("k", "v", ttl=0)
-    assert c.get("k") == "v"
+    assert c.get("k") is None
+
+    c.set("k", "v", ttl=-1)
+    assert c.get("k") is None
+
+
+def test_disabled_cache_never_serves():
+    c = TTLCache(":memory:", default_ttl=0)
+    assert c.enabled is False
+    c.set("k", "v")
+    assert c.get("k") is None
+
+
+def test_legacy_never_expiring_rows_are_treated_as_stale():
+    """Rows written by the old zero-TTL path stored expires=0.0 forever."""
+    c = TTLCache(":memory:")
+    c._conn.execute(
+        "INSERT INTO cache (key, value, expires) VALUES (?, ?, ?)",
+        ("legacy", json.dumps("v"), 0.0),
+    )
+    c._conn.commit()
+    assert c.get("legacy") is None
+
+
+def test_purge_expired_removes_dead_rows(monkeypatch):
+    c = TTLCache(":memory:")
+    c.set("live", "v", ttl=3600)
+    c.set("dead", "v", ttl=60)
+
+    _now = time.time()
+    monkeypatch.setattr(cache_mod.time, "time", lambda: _now + 300)
+    assert c.purge_expired() == 1
+
+    remaining = c._conn.execute("SELECT key FROM cache").fetchall()
+    assert [r[0] for r in remaining] == ["live"]
 
 
 def test_make_key_is_order_independent_and_namespaced():
