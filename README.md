@@ -115,8 +115,8 @@ flowchart TD
 
 ### 1. Clone & install
 ```bash
-git clone https://github.com/YOUR-USERNAME/ai-travel-company.git
-cd ai-travel-company
+git clone https://github.com/Pranjaltyagi76/Agentic-Travel-Company.git
+cd Agentic-Travel-Company
 python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
