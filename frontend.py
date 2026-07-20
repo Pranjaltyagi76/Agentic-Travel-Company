@@ -2712,6 +2712,14 @@ if generate:
             expanded=True
         ) as status:
 
+            # Set expectations up front: the agents make real API/LLM calls,
+            # so a full plan typically takes a couple of minutes.
+            status.info(
+                "⏳ This usually takes **2–3 minutes** — the agents research "
+                "flights, hotels, visas, weather and more in real time. "
+                "Please keep this tab open."
+            )
+
             for node in stream_planning(user_query, run_thread_id):
 
                 if node.startswith("__"):
