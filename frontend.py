@@ -1,4 +1,5 @@
-import os
+import uuid
+
 import streamlit as st
 from graph.runner import (
     stream_planning,
@@ -18,6 +19,10 @@ from memory.company_memory import (
 from memory.trip_store import (
     trip_store
 )
+from config.logging_config import get_logger
+
+logger = get_logger(__name__)
+
 st.set_page_config(
     page_title="AI Travel Booking System",
     page_icon="✈️",
@@ -377,46 +382,6 @@ div[data-testid="stButton"] > button:active {
 }
 .sec-head span { font-size: 1.15rem; font-weight: 600; color: #e0edf8; }
 
-/* ── Metric bar ── */
-.metric-row {
-    display: flex;
-    gap: 1rem;
-    margin: 1.5rem 0;
-}
-.metric-box {
-    flex: 1;
-    background: #0e1623;
-    border: 1px solid #1e2e44;
-    border-radius: 12px;
-    padding: 1rem 1.2rem;
-    text-align: center;
-}
-.metric-val { font-size: 1.8rem; font-weight: 700; color: #4ea8f0; }
-.metric-lbl { font-size: 0.78rem; color: #5a7a96; margin-top: 0.2rem; text-transform: uppercase; letter-spacing: 0.08em; }
-
-/* ── Final plan ── */
-.final-card {
-    background: linear-gradient(160deg, #0c1a2e 0%, #0a1520 100%);
-    border: 1px solid #1e3a5c;
-    border-left: 4px solid #3a7bd5;
-    border-radius: 14px;
-    padding: 1.8rem;
-    line-height: 1.8;
-    color: #cce0f5;
-    font-size: 0.95rem;
-}
-
-/* ── Save bar ── */
-.save-bar {
-    background: #0e1623;
-    border: 1px solid #1e2e44;
-    border-radius: 10px;
-    padding: 0.85rem 1.2rem;
-    color: #5a8ab0;
-    font-size: 0.88rem;
-    margin-top: 0.5rem;
-}
-
 /* ── Sidebar ── */
 section[data-testid="stSidebar"] {
     background: #090e18 !important;
@@ -488,10 +453,6 @@ input[type="text"]::placeholder { color: #3a5570 !important; }
 /* Metric labels — was #5a7a96 (too dim on dark bg) */
 .metric-lbl { color: #7aa8cc !important; }
 
-/* Save bar — was #5a8ab0 (slightly dim) */
-.save-bar { color: #8ab8d8 !important; }
-.save-bar code { color: #7ab8f5 !important; background: #0a1520 !important; }
-
 /* Streamlit warning / info / success on dark bg */
 .stAlert { background: #0e1a2b !important; border-radius: 10px !important; }
 .stAlert p, .stAlert div { color: #e0edf8 !important; }
@@ -518,8 +479,26 @@ with st.sidebar:
     st.markdown("<div class='sidebar-title'>🌍 AI Travel Planner</div>", unsafe_allow_html=True)
     st.markdown("---")
 
-    thread_id = st.text_input("👤 User ID", value="Pranjal Tyagi",
-                              help="Your session ID — keeps travel history across queries")
+    # No auth: the account key IS the credential, so it defaults to a random
+    # uuid4 rather than a guessable name. Someone can paste a key back in to
+    # restore their history, but they can't reach anyone else's by typing a
+    # plausible id.
+    if "account_id" not in st.session_state:
+        st.session_state.account_id = uuid.uuid4().hex
+
+    account_id = st.text_input(
+        "🔑 Account key",
+        value=st.session_state.account_id,
+        type="password",
+        help="Save this key to get your trip history back later. "
+             "Anyone with it can see your saved trips — treat it like a password.",
+    ).strip() or st.session_state.account_id
+
+    st.session_state.account_id = account_id
+
+    with st.expander("Show my account key"):
+        st.code(account_id, language=None)
+        st.caption("Copy this somewhere safe — it's the only way back to your trips.")
 
     st.markdown("<div class='sidebar-title'>Powered by</div>", unsafe_allow_html=True)
     for tech in ["🔗 LangGraph", "🧠 Groq · LLaMA 3.3 70B", "🗄️ SQLite", "🔍 Tavily Search", "✈️ Amadeus"]:
@@ -1503,8 +1482,10 @@ with st.expander("💾 Saved Trips", expanded=False):
     with save_col:
         if _last_result.get("extracted_requirements"):
             if st.button("💾 Save current trip", use_container_width=True):
-                _sid = trip_store.save_trip(thread_id, _last_result)
-                st.success(f"Saved! Share ID: `{_sid}`")
+                _sid = trip_store.save_trip(account_id, _last_result)
+                st.success("Saved to your account.")
+                st.caption("Share ID — anyone with this link can view the plan:")
+                st.code(_sid, language=None)
         else:
             st.caption("Generate a plan first to save it.")
 
@@ -1518,9 +1499,10 @@ with st.expander("💾 Saved Trips", expanded=False):
             else:
                 st.error("No trip found for that Share ID.")
 
-    st.markdown(f"**Trips saved by `{thread_id}`**")
+    # Never echo the account key back into the page — it's the credential.
+    st.markdown("**Your saved trips**")
 
-    _my_trips = trip_store.list_trips(thread_id)
+    _my_trips = trip_store.list_trips(account_id)
 
     if not _my_trips:
         st.caption("No saved trips yet.")
@@ -2659,7 +2641,7 @@ if generate:
     st.session_state.itinerary = []
     st.session_state.selected_flight = {}
     st.session_state.selected_hotel = {}
-    st.write("USER QUERY =", repr(user_query))
+    logger.info("New run requested: %r", user_query)
 
     if not user_query.strip():
 
@@ -2671,9 +2653,10 @@ if generate:
 
         # Unique thread per run so the checkpointer keeps this run's paused
         # state isolated and resumable when the human approves/rejects.
-        run_thread_id = (
-            f"{thread_id}_{datetime.now().strftime('%Y%m%d%H%M%S')}"
-        )
+        # Deliberately random and NOT derived from the account key: the
+        # thread id is what resumes a paused run, so a guessable one would
+        # let anyone approve or reject someone else's plan.
+        run_thread_id = uuid.uuid4().hex
         st.session_state.run_thread_id = run_thread_id
 
         # Reset usage counters so metrics reflect just this run.
@@ -2814,17 +2797,9 @@ if generate:
             {}
         )
 
-        st.session_state.critic_feedback = result.get(
-            "critic_feedback",
-            []
-        )
         st.session_state.critic_report = result.get(
             "critic_report",
             {}
-        )
-        st.write(
-            "CRITIC REPORT =",
-            st.session_state.critic_report
         )
 
         st.session_state.critic_feedback = result.get(
@@ -2856,102 +2831,16 @@ if generate:
             "corrective_actions",
             []
         )
-        st.write(
-            "Memory Summary =",
-            result.get(
-                "memory_summary"
-            )
+        logger.info(
+            "Run complete | memory_summary=%r budget_sensitive=%r "
+            "destination_history=%r",
+            result.get("memory_summary"),
+            result.get("budget_sensitive"),
+            result.get("destination_history"),
         )
 
-        st.write(
-            "Budget Sensitive =",
-            result.get(
-                "budget_sensitive"
-            )
-        )
-
-        st.write(
-            "Destination History =",
-            result.get(
-                "destination_history"
-            )
-        )
-
-        # st.rerun()
-
-        collected = {"flight_results": "", "hotel_results": "",
-                     "itinerary": "", "final_response": "", "llm_calls": 0}
-        collected["itinerary"] = (
-
-            st.session_state.itinerary
-
-        )
-        st.markdown("---")
-        st.markdown("<div class='sec-head'><span>🤖 Agent Pipeline — Live</span></div>",
-                    unsafe_allow_html=True)
-
-        # Metrics
-        st.markdown(f"""
-        <div class="metric-row">
-            <div class="metric-box"><div class="metric-val">4</div><div class="metric-lbl">Agents Run</div></div>
-            <div class="metric-box"><div class="metric-val">{collected['llm_calls']}</div><div class="metric-lbl">LLM Calls</div></div>
-            <div class="metric-box"><div class="metric-val">✅</div><div class="metric-lbl">Status</div></div>
-        </div>
-        """, unsafe_allow_html=True)
-
-        # Final plan card
-        if collected["final_response"]:
-            st.markdown("<div class='sec-head'><span>🧠 Final Travel Plan</span></div>",
-                        unsafe_allow_html=True)
-            st.markdown(f"<div class='final-card'>{collected['final_response']}</div>",
-                        unsafe_allow_html=True)
-
-        # Save
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"travel_plan_{timestamp}.md"
-        save_dir = os.path.join(os.path.dirname(__file__), "travel_plans")
-        os.makedirs(save_dir, exist_ok=True)
-
-        file_content = f"""# Travel Plan
-**Query:** {user_query}
-**Generated:** {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
-**User ID:** {thread_id}
-
----
-
-## ✈️ Flight Information
-{collected['flight_results'] or 'N/A'}
-
----
-
-## 🏨 Hotel Information
-{collected['hotel_results'] or 'N/A'}
-
----
-
-## 🗓️ Itinerary
-{collected['itinerary'] or 'N/A'}
-
----
-
-## 🧠 Final Travel Plan
-{collected['final_response'] or 'N/A'}
-
----
-*LLM Calls: {collected['llm_calls']}*
-"""
-        with open(os.path.join(save_dir, filename), "w", encoding="utf-8") as f:
-            f.write(file_content)
-
-        dl_col, info_col = st.columns([1, 3])
-        with dl_col:
-            st.download_button("⬇️ Download Plan", data=file_content,
-                               file_name=filename, mime="text/markdown",
-                               use_container_width=True)
-        with info_col:
-            st.markdown(f"<div class='save-bar'>📁 Auto-saved → <code>travel_plans/{filename}</code></div>",
-                        unsafe_allow_html=True)
-
-
-
+        # The plan is downloadable as a PDF further up the page
+        # (build_travel_pdf reads the full run state). The old markdown
+        # auto-save that lived here only ever emitted empty sections, so it
+        # was removed rather than fixed.
 

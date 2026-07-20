@@ -1,8 +1,13 @@
 """Persistent store for saved/shareable trips (SQLite).
 
-The app's "User ID" acts as a lightweight account: trips are saved under that
-id and listed back for it. Each saved trip gets a short share_id that anyone
-can use to load the plan (get_trip), so trips are shareable without auth.
+There is no authentication. Access is capability-based instead: both the
+account id and the share id are full random uuid4 hex, so neither can be
+guessed or enumerated by someone who wasn't given it. Anyone holding a share
+id can load that one plan (get_trip); only the holder of the account id can
+list or delete the trips saved under it.
+
+Because the ids ARE the credential, treat them like one: never log them, and
+never render someone else's.
 """
 
 import json
@@ -11,12 +16,17 @@ import threading
 import uuid
 from datetime import datetime
 
+from config.paths import TRIPS_DB
+
 
 class TripStore:
 
-    def __init__(self, path="trips.sqlite"):
+    def __init__(self, path=None):
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(path, check_same_thread=False)
+        self._conn = sqlite3.connect(
+            TRIPS_DB if path is None else path,
+            check_same_thread=False,
+        )
         self._conn.execute(
             "CREATE TABLE IF NOT EXISTS saved_trips ("
             "trip_id TEXT PRIMARY KEY, user_id TEXT, destination TEXT, "
@@ -25,8 +35,12 @@ class TripStore:
         self._conn.commit()
 
     def save_trip(self, user_id, plan):
-        """Persist a plan under user_id; return its share id."""
-        trip_id = uuid.uuid4().hex[:12]
+        """Persist a plan under user_id; return its share id.
+
+        The share id is the only thing protecting the plan, so it uses the
+        full uuid4 hex — a truncated one is short enough to brute-force.
+        """
+        trip_id = uuid.uuid4().hex
         destination = (
             (plan or {}).get("extracted_requirements", {}) or {}
         ).get("destination", "Trip")
@@ -66,12 +80,19 @@ class TripStore:
         except (ValueError, TypeError):
             return None
 
-    def delete_trip(self, trip_id):
+    def delete_trip(self, trip_id, user_id):
+        """Delete a trip, but only if it belongs to user_id.
+
+        Scoped by owner so that holding a share id lets you read a plan
+        without also letting you destroy it.
+        """
         with self._lock:
-            self._conn.execute(
-                "DELETE FROM saved_trips WHERE trip_id=?", (trip_id,)
+            cursor = self._conn.execute(
+                "DELETE FROM saved_trips WHERE trip_id=? AND user_id=?",
+                (trip_id, user_id or "guest"),
             )
             self._conn.commit()
+        return cursor.rowcount > 0
 
 
 # Module-level singleton used by the frontend.
