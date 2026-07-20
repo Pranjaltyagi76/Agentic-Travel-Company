@@ -12,7 +12,7 @@
 [![LangGraph](https://img.shields.io/badge/LangGraph-0.6-1C3C3C?logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
 [![Groq](https://img.shields.io/badge/Groq-LLaMA_3.3_70B-F55036?logo=meta&logoColor=white)](https://groq.com/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.46-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![Tests](https://img.shields.io/badge/tests-71_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
+[![Tests](https://img.shields.io/badge/tests-86_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
@@ -38,7 +38,7 @@ Most "AI travel planner" demos are a single prompt in a loop. This is a **statef
 - 🛡️ **Guardrails** — every LLM/tool output is **Pydantic-validated**, with automatic **JSON-retry** and a **model fallback** on rate limits.
 - 📊 **Observability** — per-run **token & cost tracking**; optional LangSmith tracing.
 
-Built, hardened, and covered by **71 automated tests** with CI and a Dockerfile.
+Built, hardened, and covered by **86 automated tests** with CI and a Dockerfile.
 
 ---
 
@@ -140,8 +140,17 @@ streamlit run frontend.py
 ### 🐳 Or with Docker
 ```bash
 docker build -t ai-travel-company .
-docker run --env-file .env -p 8501:8501 ai-travel-company
+docker run --env-file .env -v travel-data:/data -p 8501:8501 ai-travel-company
 ```
+
+The image runs as an unprivileged user and ships a healthcheck on Streamlit's
+`/_stcore/health`.
+
+> **Mount the volume.** All mutable state — checkpoints, tool cache, saved
+> trips, company memory, logs — lives under `DATA_DIR` (`/data` in the image).
+> Without a volume it goes to the container's writable layer and every saved
+> trip and paused run is discarded on restart. Locally `DATA_DIR` defaults to
+> the project root, so nothing changes for development.
 
 ---
 
@@ -151,7 +160,7 @@ docker run --env-file .env -p 8501:8501 ai-travel-company
 pytest
 ```
 
-**71 tests**, fully hermetic (no network, no API keys), covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, Amadeus normalizers, caching, semantic memory, saved trips, and PDF export. Every push runs them via **GitHub Actions**.
+**86 tests**, fully hermetic (no network, no API keys), covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, Amadeus normalizers, caching, semantic memory, saved trips, and PDF export. Every push runs them via **GitHub Actions**.
 
 ---
 
@@ -165,11 +174,32 @@ ai-travel-company/
 ├── state/           # Typed CompanyState + merge reducers
 ├── memory/          # Checkpoints, semantic memory, saved-trip store
 ├── ui/              # Map, metrics panel, PDF export
-├── config/          # LLM (+ fallback), settings, metrics, logging
-├── tests/           # 71 pytest tests
+├── config/          # LLM (+ fallback), settings, paths (DATA_DIR), metrics, logging
+├── tests/           # 86 pytest tests
 ├── frontend.py      # Streamlit app
 ├── Dockerfile · .github/workflows/ci.yml
 ```
+
+---
+
+## 🔑 Accounts & access
+
+There is **no login**. Access is capability-based instead:
+
+- On first visit the app mints a random **account key** (uuid4). Trips you save
+  are scoped to it, and you can paste the key back in later to get your history.
+  It's a bearer credential — anyone holding it sees those trips, so it's shown
+  behind a toggle and never echoed into the page.
+- Each saved trip gets a separate **share ID** (also full uuid4). Handing it out
+  lets someone load that one plan; it does **not** let them delete it or reach
+  anything else in the account.
+- The LangGraph `thread_id` that resumes a paused human-in-the-loop run is a
+  fresh random id per run, unrelated to the account key, so a run can't be
+  approved or rejected by anyone who wasn't the one who started it.
+
+This is deliberate for a demo deployment: no passwords to store, nothing
+enumerable. It is **not** a substitute for real auth — anyone who obtains a key
+has full access to it, and keys are stored in plaintext in `trips.sqlite`.
 
 ---
 
@@ -177,7 +207,8 @@ ai-travel-company/
 
 - [ ] Production Amadeus inventory + live FX conversion
 - [ ] Embedding-based vector memory (drop-in behind `retrieve_similar`)
-- [ ] Real authentication for accounts
+- [ ] Real authentication for accounts (today access is capability-based —
+      see [Accounts & access](#-accounts--access))
 - [ ] Modularize the Streamlit UI
 
 ---
@@ -194,4 +225,4 @@ If this project impressed you, consider giving it a ⭐
 
 ## 📄 License
 
-will add it in Future
+[MIT](LICENSE) © Pranjal Tyagi

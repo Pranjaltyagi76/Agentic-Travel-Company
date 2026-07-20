@@ -62,6 +62,7 @@ Every number below is observed at runtime, not estimated. See `run_eval.py` for 
 All three exceptions are the **same root cause**, not three different bugs:
 
 - **Where:** `agents/citric_agent.py:455`, `critic_score = llm_review.get(...)`.
+  (That file has since been renamed to `agents/critic_agent.py`.)
 - **Why:** the critic's LLM review returns JSON that `parse_llm_json` can't parse
   (empty / malformed output), so `llm_review` is `None`. The critic then calls
   `.get()` on `None` and the graph node crashes. The supervisor guards this exact
@@ -70,8 +71,15 @@ All three exceptions are the **same root cause**, not three different bugs:
   free-tier rate-limiting had pushed latencies to 130–172 s and made truncated /
   empty model replies more likely. This is consistent with (not proof of)
   rate-limiting being the trigger.
-- **Fix (not applied here):** add the same `None` guard the supervisor uses. Left
-  unpatched on purpose — the task was to measure, not to change source.
+- **Fix:** add the same `None` guard the supervisor uses. It was left unpatched
+  when this report was written — the task was to measure, not to change source.
+
+> **Update (post-run):** the guard has since been applied in
+> `agents/critic_agent.py`, with a regression test
+> (`tests/test_agents.py::test_critic_agent_survives_unparseable_llm_review`)
+> that reproduces this exact `AttributeError` when the guard is removed. The
+> numbers above are the *pre-fix* measurement and are left unedited; the batch
+> has not been re-run since.
 
 ## Latency context
 
