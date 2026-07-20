@@ -2048,6 +2048,11 @@ if human_approve:
 
     )
 
+    # Re-render the whole page so every panel reflects the approved run, not
+    # just the sections below this block. The button is False on the rerun,
+    # so the decision is not resubmitted.
+    st.rerun()
+
 if human_reject:
     st.session_state.tool_logs = []
     st.session_state.human_decision = (
@@ -2310,6 +2315,34 @@ if human_reject:
         human_comments
 
     )
+
+    # Mirror the remaining display fields the generate path populates. The
+    # revision re-runs the supervisor and critic, so the revised state carries
+    # a fresh final_plan / critic verdict; without copying these the page would
+    # keep showing the pre-revision plan even after the panels above refresh.
+    st.session_state.final_plan = revision_state.get(
+        "final_plan", st.session_state.final_plan
+    )
+    st.session_state.critic_feedback = revision_state.get("critic_feedback", [])
+    st.session_state.critic_score = revision_state.get("critic_score", 0)
+    st.session_state.trip_approved = revision_state.get("trip_approved", False)
+    st.session_state.corrective_actions = revision_state.get(
+        "corrective_actions", []
+    )
+    st.session_state.deals_report = revision_state.get("deals_report", {})
+    st.session_state.company_tasks = revision_state.get(
+        "company_tasks", st.session_state.company_tasks
+    )
+    st.session_state.tool_logs = revision_state.get("tool_logs", [])
+    st.session_state.destination_history = revision_state.get(
+        "destination_history", []
+    )
+
+    # A revision rewrites budget/flights/hotels/itinerary, which render above
+    # this block; without a rerun those panels keep showing the old plan while
+    # only the sections below update. The button is False on the rerun, so the
+    # revision is not resubmitted.
+    st.rerun()
 
 
 if st.session_state.human_decision:
