@@ -8,6 +8,8 @@
 
 <br/>
 
+[![Live Demo](https://img.shields.io/badge/▶_Live_Demo-Streamlit_Cloud-FF4B4B?logo=streamlit&logoColor=white)](https://agentic-travel-company-pranjaltyagi.streamlit.app/)
+
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![LangGraph](https://img.shields.io/badge/LangGraph-0.6-1C3C3C?logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
 [![Groq](https://img.shields.io/badge/Groq-LLaMA_3.3_70B-F55036?logo=meta&logoColor=white)](https://groq.com/)
@@ -21,11 +23,13 @@
 
 ---
 
-<!-- Demo: record a short walkthrough (e.g. with ScreenToGif or LICEcap),
-     save it as docs/demo.gif, and restore this block:
-
-> **🎬 Demo**
+> **🎬 Live demo:** **[agentic-travel-company-pranjaltyagi.streamlit.app](https://agentic-travel-company-pranjaltyagi.streamlit.app/)**
 >
+> Try a query like *"Trip to Goa for 5 days under 40k"* and watch the agents work.
+
+<!-- To add an animated walkthrough: record a short GIF (e.g. with ScreenToGif
+     or LICEcap), save it as docs/demo.gif, and restore this block:
+
 > ![demo](docs/demo.gif)
 -->
 ---
