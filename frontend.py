@@ -479,26 +479,14 @@ with st.sidebar:
     st.markdown("<div class='sidebar-title'>🌍 AI Travel Planner</div>", unsafe_allow_html=True)
     st.markdown("---")
 
-    # No auth: the account key IS the credential, so it defaults to a random
-    # uuid4 rather than a guessable name. Someone can paste a key back in to
-    # restore their history, but they can't reach anyone else's by typing a
-    # plausible id.
+    # No auth: each session gets a private, unguessable id used to scope saved
+    # trips and isolate the run's checkpoint. It's generated once per session
+    # and deliberately not shown in the UI — it's a credential, not something
+    # the visitor needs to see or manage.
     if "account_id" not in st.session_state:
         st.session_state.account_id = uuid.uuid4().hex
 
-    account_id = st.text_input(
-        "🔑 Account key",
-        value=st.session_state.account_id,
-        type="password",
-        help="Save this key to get your trip history back later. "
-             "Anyone with it can see your saved trips — treat it like a password.",
-    ).strip() or st.session_state.account_id
-
-    st.session_state.account_id = account_id
-
-    with st.expander("Show my account key"):
-        st.code(account_id, language=None)
-        st.caption("Copy this somewhere safe — it's the only way back to your trips.")
+    account_id = st.session_state.account_id
 
     st.markdown("<div class='sidebar-title'>Powered by</div>", unsafe_allow_html=True)
     for tech in ["🔗 LangGraph", "🧠 Groq · LLaMA 3.3 70B", "🗄️ SQLite", "🔍 Tavily Search", "✈️ Amadeus"]:
