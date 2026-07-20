@@ -40,7 +40,7 @@ from agents.itinerary_agent import (
 from agents.supervisor_agent import (
     supervisor_agent
 )
-from agents.citric_agent import (
+from agents.critic_agent import (
     critic_agent
 )
 from agents.human_agent import (

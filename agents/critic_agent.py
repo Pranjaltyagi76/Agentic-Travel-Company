@@ -398,6 +398,14 @@ def critic_agent(state):
 
     )
 
+    # The LLM review is advisory: parse_llm_json returns None when the model
+    # replies with empty or malformed JSON (most likely under rate limiting).
+    # Fall back to an empty dict so every .get() below keeps its rule-based
+    # default instead of crashing the node. Mirrors the supervisor's guard.
+    if llm_review is None:
+
+        llm_review = {}
+
     audit_results = [
 
         budget_audit["status"],
