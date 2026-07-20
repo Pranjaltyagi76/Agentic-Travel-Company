@@ -11,8 +11,10 @@ it returns ONLY the domain outputs of the agents it re-runs.
 """
 
 from agents.budget_agent import budget_agent
+from agents.deals_agent import deals_agent
 from agents.flight_agent import flight_agent
 from agents.hotel_agent import hotel_agent
+from agents.itinerary_agent import itinerary_agent
 from agents.visa_agent import visa_agent
 from agents.weather_agent import weather_agent
 
@@ -29,15 +31,28 @@ MAX_REVISIONS = 5
 
 
 def _decide_reruns(revision):
-    """Which research agents must re-run for this revision request."""
+    """Which research agents must re-run for this revision request.
+
+    The itinerary and deals are derived from the same requirements as the rest,
+    so they have to re-run whenever their inputs move. Leaving them stale gives
+    the human a plan that prices one trip and describes another.
+    """
     reruns = {
         "budget": False, "flight": False, "hotel": False,
-        "visa": False, "weather": False,
+        "visa": False, "weather": False, "itinerary": False, "deals": False,
     }
 
     if revision.get("days") is not None or revision.get("budget") is not None:
         reruns["budget"] = reruns["flight"] = reruns["hotel"] = True
 
+    # Day count drives the per-day plan; budget drives which offers are useful.
+    if revision.get("days") is not None:
+        reruns["itinerary"] = True
+
+    if revision.get("budget") is not None:
+        reruns["deals"] = True
+
+    # A new destination invalidates everything.
     if revision.get("destination"):
         for k in reruns:
             reruns[k] = True
@@ -47,9 +62,13 @@ def _decide_reruns(revision):
 
     if revision.get("transport_preference") or revision.get("travel_style"):
         reruns["budget"] = True
+        # Travel style changes what the day plan should contain.
+        if revision.get("travel_style"):
+            reruns["itinerary"] = True
 
     if revision.get("reduce_budget"):
         reruns["budget"] = reruns["flight"] = reruns["hotel"] = True
+        reruns["deals"] = True
 
     return reruns
 
@@ -99,6 +118,12 @@ def revision_agent(state):
 
     if reruns["weather"]:
         updates["weather_report"] = weather_agent(work_state).get("weather_report")
+
+    if reruns["itinerary"]:
+        updates["itinerary"] = itinerary_agent(work_state).get("itinerary")
+
+    if reruns["deals"]:
+        updates["deals_report"] = deals_agent(work_state).get("deals_report")
 
     # Record history, bump the guard, and clear the decision so the next
     # human review starts fresh.
