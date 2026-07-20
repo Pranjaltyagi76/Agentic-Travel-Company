@@ -17,9 +17,12 @@ venv/
 env/
 
 # ── Runtime artifacts ─────────────────────────────────────
+# Mirrors DATA_DIR (see config/paths.py); the default DATA_DIR is this repo.
+data/
 logs/
 travel_plans/
 memory/company_memory.json
+memory/.company_memory-*.tmp
 checkpoints.sqlite
 checkpoints.sqlite-*
 cache.sqlite
