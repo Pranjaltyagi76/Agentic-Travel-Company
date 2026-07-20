@@ -1046,35 +1046,44 @@ Reason:
 
         ]
 
-        fig, ax = plt.subplots(
+        # Coerce to numbers: a fallback/partial budget report can carry None
+        # or non-numeric costs, and matplotlib's pie raises "cannot convert
+        # float NaN to integer" when the slices sum to zero. That error would
+        # halt the whole render — plan and review panel included — so guard it.
+        def _num(v):
+            try:
+                return max(float(v), 0.0)
+            except (TypeError, ValueError):
+                return 0.0
 
-            figsize=(4, 4)
+        sizes = [_num(s) for s in sizes]
 
-        )
+        if sum(sizes) > 0:
 
-        ax.pie(
+            fig, ax = plt.subplots(
+                figsize=(4, 4)
+            )
 
-            sizes,
+            ax.pie(
+                sizes,
+                labels=labels,
+                autopct="%1.1f%%",
+                startangle=90
+            )
 
-            labels=labels,
+            ax.axis(
+                "equal"
+            )
 
-            autopct="%1.1f%%",
+            st.pyplot(
+                fig
+            )
 
-            startangle=90
+        else:
 
-        )
-
-        ax.axis(
-
-            "equal"
-
-        )
-
-        st.pyplot(
-
-            fig
-
-        )
+            st.caption(
+                "Cost breakdown unavailable for this plan."
+            )
 
         suggestions = report.get(
 
@@ -2843,4 +2852,11 @@ if generate:
         # (build_travel_pdf reads the full run state). The old markdown
         # auto-save that lived here only ever emitted empty sections, so it
         # was removed rather than fixed.
+
+        # Re-run top-to-bottom so the plan, itinerary and Human Review Panel
+        # (all defined above this block) render with the state we just wrote.
+        # Without this the page keeps its empty first-pass render and the run
+        # looks stuck after the agents finish. The generate button is False on
+        # the rerun, so the workflow does not run again.
+        st.rerun()
 
