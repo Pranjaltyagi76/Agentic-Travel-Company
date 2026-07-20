@@ -9,7 +9,8 @@ import logging
 import os
 from logging.handlers import RotatingFileHandler
 
-_LOG_DIR = "logs"
+from config.paths import LOG_DIR as _LOG_DIR
+
 _configured = False
 
 

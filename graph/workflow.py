@@ -8,6 +8,9 @@ import sqlite3
 from langgraph.checkpoint.sqlite import (
     SqliteSaver
 )
+from config.paths import (
+    CHECKPOINTS_DB
+)
 from agents.hotel_agent import (
     hotel_agent
 )
@@ -186,7 +189,7 @@ graph.add_edge(
 # and can still be resumed. check_same_thread=False + WAL let the parallel
 # research agents (which run in worker threads) share the connection safely.
 _checkpoint_conn = sqlite3.connect(
-    "checkpoints.sqlite",
+    CHECKPOINTS_DB,
     check_same_thread=False
 )
 _checkpoint_conn.execute(
