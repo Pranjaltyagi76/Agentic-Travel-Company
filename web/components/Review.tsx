@@ -7,17 +7,19 @@ import { ApiError, approve, requestChanges } from "@/lib/api";
 import type { Run } from "@/lib/types";
 
 import { Button } from "./Button";
+import { TripActions } from "./TripActions";
 import styles from "./Review.module.css";
 
 type Props = {
   run: Run;
+  title: string;
   /** The plan's status changed, or may have. */
   onRefresh: () => Promise<unknown>;
   /** The agents are working on the requested changes. */
   onResume: () => void;
 };
 
-export function Review({ run, onRefresh, onResume }: Props) {
+export function Review({ run, title, onRefresh, onResume }: Props) {
   const [changing, setChanging] = useState(false);
   const [comments, setComments] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,9 +45,7 @@ export function Review({ run, onRefresh, onResume }: Props) {
           Nothing has been booked. Use this plan to book your own flights and
           hotel, and check the prices first.
         </p>
-        <p>
-          Keep this page’s address. It’s the only way back to your plan.
-        </p>
+        <TripActions runId={run.run_id} title={title} />
         <Link href="/">Plan another trip</Link>
       </section>
     );

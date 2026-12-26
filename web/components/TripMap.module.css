@@ -1,0 +1,29 @@
+.frame {
+  height: clamp(18rem, 55vw, 26rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+/* Leaflet's own colours are light, so keep its controls readable in dark mode. */
+.frame :global(.leaflet-control-attribution) {
+  color: #14211b;
+}
+
+.frame :global(.leaflet-control-attribution a) {
+  color: #0b4f9c;
+}
+
+/* A kilometre stone with the day number. Inside .frame to win over
+   Leaflet's own `display: block` on markers. */
+.frame .pin {
+  display: grid;
+  place-items: center;
+  border: 2px solid #14211b;
+  border-radius: 50% 50% 4px 4px;
+  background: #ffc20e;
+  color: #14211b;
+  font: 800 0.9375rem/1 var(--font);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}

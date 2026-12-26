@@ -124,9 +124,10 @@ class DealOffer(BaseModel):
 
     platform: str = "Unknown"
     title: str = "Travel Offer"
-    coupon: str = "N/A"
+    coupon: str = ""
     description: str = ""
-    expiry: str = "Unknown"
+    expiry: str = ""
+    url: str = ""
 
 
 class ItineraryDay(BaseModel):

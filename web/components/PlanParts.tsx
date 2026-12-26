@@ -1,17 +1,17 @@
 import type { CSSProperties, ReactNode } from "react";
 
-import { count, money, sentence, temperature } from "@/lib/format";
-import type { Budget, Day, Flight, Hotel, Plan } from "@/lib/types";
+import { count, money, sentence, siteOf, temperature } from "@/lib/format";
+import type { Budget, Day, Flight, Hotel, Offer, Plan } from "@/lib/types";
 
 import styles from "./PlanParts.module.css";
 
-type PartState = "waiting" | "updating" | "settled";
+export type PartState = "waiting" | "updating" | "settled";
 
 /**
  * One part of the plan. Keeps its place while the agents work: a placeholder
  * at first, and the old content, marked, while it is being redone.
  */
-function Part({
+export function Part({
   title,
   state,
   empty,
@@ -287,6 +287,43 @@ export function Advice({ plan }: { plan: Plan }) {
           <Bullets items={recommendations} />
         </>
       )}
+    </Part>
+  );
+}
+
+export function Offers({ offers }: { offers?: Offer[] }) {
+  // Only offers that point at a real web page.
+  const found = (offers ?? []).filter((offer) => /^https?:\/\//.test(offer.url ?? ""));
+  if (!found.length) return null;
+  return (
+    <Part title="Offers we found" state="settled" empty="">
+      <Estimated>
+        We found these on the web and couldn’t confirm them. Check each offer on
+        the site before you rely on it.
+      </Estimated>
+      <ul className={styles.options}>
+        {found.map((offer) => (
+          <li key={offer.url + offer.title}>
+            <div>
+              <strong>
+                <a href={offer.url} target="_blank" rel="noopener noreferrer nofollow">
+                  {[offer.platform, offer.title].filter(Boolean).join(": ")}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </strong>
+              <span>
+                {[
+                  offer.coupon && `Code ${offer.coupon}`,
+                  offer.expiry && `Ends ${offer.expiry}`,
+                  siteOf(offer.url),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
     </Part>
   );
 }

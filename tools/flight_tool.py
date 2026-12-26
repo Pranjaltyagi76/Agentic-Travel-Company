@@ -31,7 +31,8 @@ Using ONLY the search results below, extract the best three flight options.
 Rules
 - Ignore flights to any destination other than {destination}.
 - Ignore hotel information and advertisements.
-- "estimated_price" is the fare in Indian Rupees (INR), as a plain number.
+- "estimated_price" is the one-way economy fare for one adult, in Indian
+  Rupees (INR), as a plain number.
 - Convert USD, EUR or other currencies to an equivalent INR price.
 - "departure" and "arrival" are times if the results give them, otherwise
   the departure and arrival cities.
@@ -51,7 +52,8 @@ def _estimate_prompt(origin, destination):
     return f"""
 You are an AI Flight Search Expert.
 Estimate three realistic flight options from {origin}, India to {destination}.
-"estimated_price" is the fare in Indian Rupees (INR), as a plain number.
+"estimated_price" is the one-way economy fare for one adult, in Indian
+  Rupees (INR), as a plain number.
 Return ONLY valid JSON.
 
 Schema

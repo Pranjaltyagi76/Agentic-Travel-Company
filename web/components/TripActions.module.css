@@ -1,0 +1,46 @@
+.actions {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.link {
+  display: inline-grid;
+  place-items: center;
+  text-decoration: none;
+  color: inherit;
+}
+
+.status {
+  font-size: var(--text-small);
+}
+
+/* Kept in the page for screen readers, but out of the layout until used. */
+.status:empty {
+  position: absolute;
+}
+
+.copy {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+.copy input {
+  width: 100%;
+  padding: var(--space-2);
+  border: 2px solid var(--control-line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+.error {
+  color: var(--alert);
+  font-weight: 600;
+  font-size: var(--text-small);
+}

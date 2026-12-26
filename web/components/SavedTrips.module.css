@@ -1,0 +1,45 @@
+.trips {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.trips h2:focus-visible {
+  outline: none;
+}
+
+.trips li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.trips li > div:first-child {
+  display: grid;
+}
+
+.trips li a {
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.quiet {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.error {
+  color: var(--alert);
+  font-weight: 600;
+}

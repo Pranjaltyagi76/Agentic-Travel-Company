@@ -1,3 +1,4 @@
+from agents.budget_agent import reconcile_budget
 from memory.activity_logger import (
     log_activity
 )
@@ -34,6 +35,9 @@ def supervisor_agent(state):
         "hotel_options",
         []
     )
+
+    budget_report = reconcile_budget(
+        budget_report, requirements, flight_options, hotel_options)
 
     visa_report = state.get(
         "visa_report",
@@ -341,6 +345,9 @@ Quality Score:
     )
 
     return {
+
+        "budget_report":
+        budget_report,
 
         "supervisor_report":
         supervisor_report,

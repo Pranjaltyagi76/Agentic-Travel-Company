@@ -64,7 +64,8 @@ def stub_agents(monkeypatch):
         "tools.tavily_tools.TavilyTool.run",
         lambda self, **k: ToolResponse(
             success=True, tool_name="Tavily", source="stub",
-            data={"results": [{"title": "T", "content": "C"}]}),
+            data={"results": [
+                {"title": "T", "content": "C", "url": "https://example.com"}]}),
     )
     monkeypatch.setattr(weather, "OPENWEATHER_API_KEY", "k")
     monkeypatch.setattr(weather.requests, "get", lambda *a, **k: _Weather())

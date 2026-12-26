@@ -18,6 +18,27 @@ export const sentence = (text: string) =>
 export const temperature = (text: string) =>
   text.replace(/-?\d+\.\d+/, (n) => String(Math.round(Number(n))));
 
+/** What we understood from the request, for under the title. */
+export function tripFacts(trip: Requirements = {}) {
+  return [
+    trip.origin && `From ${trip.origin}`,
+    trip.depart_date && `Leaving ${trip.depart_date}`,
+    trip.travelers && count(trip.travelers, "traveller"),
+    trip.budget && `${money(trip.budget)} budget`,
+    trip.food_preference && `${sentence(trip.food_preference)} food`,
+    ...(trip.interests ?? []).map(sentence),
+  ].filter(Boolean) as string[];
+}
+
+/** "https://www.example.com/x" → "example.com" */
+export const siteOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+
 export function tripTitle(trip: Requirements | undefined) {
   if (!trip?.destination) return "Your trip";
   return trip.days

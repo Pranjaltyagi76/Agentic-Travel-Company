@@ -1,4 +1,5 @@
 import { RequestForm } from "@/components/RequestForm";
+import { SavedTrips } from "@/components/SavedTrips";
 import { Sign } from "@/components/Sign";
 
 import styles from "./page.module.css";
@@ -9,6 +10,8 @@ export default function Home() {
       <Sign title="Where do you want to go?">
         <RequestForm />
       </Sign>
+
+      <SavedTrips />
 
       <section className={styles.next}>
         <h2>What happens next</h2>

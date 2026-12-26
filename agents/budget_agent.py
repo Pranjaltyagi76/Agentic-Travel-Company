@@ -322,6 +322,11 @@ def budget_agent(
         "optimization_suggestions"
     ] = optimization_suggestions
 
+    # Kept for when the real flight and hotel prices change the verdict.
+    budget_report["saving_ideas"] = (
+        (llm_budget or {}).get("suggestions") or DEFAULT_SUGGESTIONS
+    )
+
 
     activities = log_activity(
         state,
@@ -488,3 +493,83 @@ def budget_agent(
 
         ]
     }
+
+def _rupees(amount):
+    """₹1,23,456: Indian digit grouping."""
+    digits = str(int(amount))
+    head, tail = digits[:-3], digits[-3:]
+    groups = []
+    while len(head) > 2:
+        groups.insert(0, head[-2:])
+        head = head[:-2]
+    return "₹" + ",".join(([head] if head else []) + groups + [tail])
+
+
+def _plural(count, word):
+    return f"{count} {word}" + ("" if count == 1 else "s")
+
+
+def _cheapest(options, key):
+    prices = [o.get(key) or 0 for o in options or []]
+    prices = [p for p in prices if isinstance(p, (int, float)) and p > 0]
+    return min(prices) if prices else 0
+
+
+def reconcile_budget(budget_report, requirements, flights, hotels):
+    """Price flights and the hotel from the options actually found.
+
+    The budget agent runs beside the flight and hotel agents, so it can only
+    guess those two lines. Once their results are in, replace the guesses so
+    the cost matches what the plan shows. Safe to run more than once.
+    """
+    report = dict(budget_report or {})
+    if not report.get("estimated_trip_cost"):
+        return report
+
+    requirements = requirements or {}
+    travelers = max(int(requirements.get("travelers") or 1), 1)
+    days = int(requirements.get("days") or 0)
+    basis = []
+
+    fare = _cheapest(flights, "estimated_price")
+    if fare:
+        report["flight_cost"] = int(fare * travelers * 2)
+        basis.append(
+            f"Flights use the cheapest fare found, {_rupees(fare)} each way, "
+            f"for {_plural(travelers, 'traveller')} going and coming back."
+        )
+
+    night = _cheapest(hotels, "price_per_night")
+    if night and days:
+        nights = max(days - 1, 1)
+        rooms = -(-travelers // 2)
+        report["hotel_cost"] = int(night * nights * rooms)
+        basis.append(
+            f"The hotel uses the cheapest one listed, {_rupees(night)} a night "
+            f"for {_plural(nights, 'night')} and {_plural(rooms, 'room')}."
+        )
+
+    if not basis:
+        return report
+
+    report["estimated_trip_cost"] = sum(
+        int(report.get(line) or 0)
+        for line in ("flight_cost", "hotel_cost", "food_cost",
+                     "transport_cost", "activities_cost")
+    )
+    report["budget_reason"] = " ".join(
+        basis + ["Food, local transport and activities are rough estimates."]
+    )
+
+    user_budget = report.get("user_budget") or 0
+    if user_budget:
+        remaining = user_budget - report["estimated_trip_cost"]
+        report["remaining_budget"] = remaining
+        report["budget_status"] = (
+            "Within Budget" if remaining >= 0 else "Over Budget"
+        )
+        report["optimization_suggestions"] = (
+            report.get("saving_ideas") or DEFAULT_SUGGESTIONS
+            if remaining < 0 else []
+        )
+    return report

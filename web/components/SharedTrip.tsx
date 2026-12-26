@@ -1,0 +1,102 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+
+import { ApiError, getTrip } from "@/lib/api";
+import { tripFacts, tripTitle } from "@/lib/format";
+import type { Plan } from "@/lib/types";
+
+import { Button } from "./Button";
+import { Notice } from "./Notice";
+import { PlanBody } from "./PlanBody";
+import styles from "./PlanScreen.module.css";
+import { Sign } from "./Sign";
+import { TripActions } from "./TripActions";
+
+type Load =
+  | { state: "loading" }
+  | { state: "missing" }
+  | { state: "unreachable" }
+  | { state: "ready"; plan: Plan };
+
+/** A saved trip, read-only: what someone sees when it's shared with them. */
+export function SharedTrip({ id }: { id: string }) {
+  const [load, setLoad] = useState<Load>({ state: "loading" });
+
+  // Only sets state once the answer arrives, so it can run from an effect.
+  const fetchTrip = useCallback(() => {
+    getTrip(id).then(
+      ({ plan }) => setLoad({ state: "ready", plan }),
+      (problem) =>
+        setLoad({
+          state: problem instanceof ApiError && problem.status < 500 ? "missing" : "unreachable",
+        }),
+    );
+  }, [id]);
+
+  useEffect(fetchTrip, [fetchTrip]);
+
+  const tryAgain = () => {
+    setLoad({ state: "loading" });
+    fetchTrip();
+  };
+
+  const trip = load.state === "ready" ? load.plan.extracted_requirements : undefined;
+  const title = tripTitle(trip);
+  useEffect(() => {
+    if (load.state === "ready") document.title = `${title} | AI Travel Company`;
+  }, [load.state, title]);
+
+  if (load.state === "missing") {
+    return (
+      <Notice title="We can’t find this trip" link>
+        Check that you have the whole address. If you do, whoever saved the trip
+        may have deleted it.
+      </Notice>
+    );
+  }
+  if (load.state === "unreachable") {
+    return (
+      <Notice title="We couldn’t load this trip" action={<Button onClick={tryAgain}>Try again</Button>}>
+        Check your connection and try again.
+      </Notice>
+    );
+  }
+  if (load.state === "loading") {
+    return (
+      <p role="status" className={styles.loading}>
+        Loading the trip…
+      </p>
+    );
+  }
+
+  const facts = tripFacts(trip);
+  return (
+    <>
+      <Sign title={title}>
+        {!!facts.length && (
+          <ul className={styles.facts} aria-label="About this trip">
+            {facts.map((fact) => (
+              <li key={fact}>{fact}</li>
+            ))}
+          </ul>
+        )}
+      </Sign>
+      <div className={styles.columns}>
+        <PlanBody key="plan" plan={load.plan} mapSource={`/trips/${id}`} />
+        <aside key="aside">
+          <section className={`${styles.sticky} ${styles.panel}`} aria-labelledby="shared">
+            <h2 id="shared">A shared plan</h2>
+            <p>
+              Someone saved this trip plan and shared it with you. It won’t change.
+              Nothing has been booked, so check the prices before you book.
+            </p>
+            <TripActions tripId={id} title={title} />
+            <Link href="/">Plan your own trip</Link>
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}

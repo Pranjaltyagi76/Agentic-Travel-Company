@@ -3,29 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError, retry } from "@/lib/api";
-import { count, money, sentence, tripTitle } from "@/lib/format";
+import { tripFacts, tripTitle } from "@/lib/format";
 import { steps as stepsOf } from "@/lib/progress";
-import type { Requirements } from "@/lib/types";
 import { useRun } from "@/lib/useRun";
 
 import { Button } from "./Button";
 import { Notice } from "./Notice";
-import { Advice, BeforeYouGo, Costs, Flights, Hotels, Itinerary } from "./PlanParts";
+import { PlanBody } from "./PlanBody";
 import styles from "./PlanScreen.module.css";
 import { Progress } from "./Progress";
 import { Review } from "./Review";
 import { Sign } from "./Sign";
-
-function facts(trip: Requirements = {}) {
-  return [
-    trip.origin && `From ${trip.origin}`,
-    trip.depart_date && `Leaving ${trip.depart_date}`,
-    trip.travelers && count(trip.travelers, "traveller"),
-    trip.budget && `${money(trip.budget)} budget`,
-    trip.food_preference && `${sentence(trip.food_preference)} food`,
-    ...(trip.interests ?? []).map(sentence),
-  ].filter(Boolean) as string[];
-}
 
 export function PlanScreen({ id }: { id: string }) {
   const { load, run, agents, reconnecting, reload, refresh, resume } = useRun(id);
@@ -43,7 +31,7 @@ export function PlanScreen({ id }: { id: string }) {
   }, [status]);
 
   const trip = run?.plan.extracted_requirements;
-  const known = facts(trip);
+  const known = tripFacts(trip);
   const title = tripTitle(trip);
   useEffect(() => {
     document.title = `${title} | AI Travel Company`;
@@ -102,29 +90,21 @@ export function PlanScreen({ id }: { id: string }) {
           <Failed id={id} message={run.error} onResume={() => resumeAndShow(false)} onRefresh={refresh} />
         )}
         {(status === "awaiting_review" || status === "approved") && (
-          <Review run={run} onRefresh={refresh} onResume={() => resumeAndShow(true)} />
+          <Review run={run} title={title} onRefresh={refresh} onResume={() => resumeAndShow(true)} />
         )}
       </div>
     </aside>
   );
 
+  const finished = status === "awaiting_review" || status === "approved";
   const parts = (
-    <div key="plan" className={styles.plan}>
-      <Costs budget={plan.budget_report} state={stateOf("budget_agent")} />
-      <Itinerary days={plan.itinerary} state={stateOf("itinerary_agent")} />
-      <Flights
-        flights={plan.flight_options}
-        verified={plan.flight_verified}
-        state={stateOf("flight_agent")}
-      />
-      <Hotels
-        hotels={plan.hotel_options}
-        verified={plan.hotel_verified}
-        state={stateOf("hotel_agent")}
-      />
-      <BeforeYouGo plan={plan} state={stateOf("visa_agent", "weather_agent")} />
-      {!running && <Advice plan={plan} />}
-    </div>
+    <PlanBody
+      key="plan"
+      plan={plan}
+      stateOf={stateOf}
+      running={running}
+      mapSource={finished ? `/runs/${id}` : undefined}
+    />
   );
 
   return (

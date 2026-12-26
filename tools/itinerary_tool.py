@@ -22,6 +22,17 @@ from tools.tool_response import (
 )
 
 
+def _food_rule(preference):
+    """A rule for every meal, or nothing if the traveller didn't say."""
+    if not preference:
+        return ""
+    return (
+        f"- Every breakfast, lunch and dinner must suit a {preference} diet:\n"
+        f"  choose places known for {preference} food and dishes that are\n"
+        f"  {preference}. Never suggest a dish that isn't.\n"
+    )
+
+
 class ItineraryTool(
     BaseTool
 ):
@@ -36,6 +47,7 @@ class ItineraryTool(
             "interests": sorted(
                 normalize(i) for i in requirements.get("interests") or []
             ),
+            "food": normalize(requirements.get("food_preference")),
         }
 
     def run(
@@ -101,7 +113,7 @@ Rules
     - Afternoon Activity
     - Dinner
 - Activities must match the user's interests.
-- Do not repeat attractions.
+{_food_rule(requirements.get("food_preference"))}- Do not repeat attractions.
 - Keep travel practical.
 - "places" MUST list the specific, real, named attractions/landmarks
   visited that day (e.g. "Baga Beach", "Fort Aguada") so they can be shown

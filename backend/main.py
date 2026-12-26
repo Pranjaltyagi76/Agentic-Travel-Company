@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, BeforeValidator, StringConstraints
 
 from agents.revision_agent import MAX_REVISIONS
+from backend.places import locate_plan
 from backend.run_service import RunService, public_plan
 from backend.run_store import APPROVED, AWAITING_REVIEW, RUNNING
 from config.logging_config import get_logger
@@ -93,12 +94,12 @@ def create_app(service, trips, db):
 
     def pdf(plan):
         # Imported here because it is slow to load and rarely needed.
-        from ui.pdf_export import build_travel_pdf
+        from ui.pdf_export import build_travel_pdf, pdf_filename
 
         return Response(
             build_travel_pdf(plan), media_type="application/pdf",
             headers={"Content-Disposition":
-                     'attachment; filename="travel-plan.pdf"'},
+                     f'attachment; filename="{pdf_filename(plan)}"'},
         )
 
     @app.get("/api/health")
@@ -226,6 +227,11 @@ def create_app(service, trips, db):
     def run_pdf(run_id: Id):
         return pdf(finished_plan(run_id))
 
+    @app.get("/api/runs/{run_id}/map")
+    def run_map(run_id: Id):
+        """Places to show on a map. If `complete` is false, ask again."""
+        return locate_plan(finished_plan(run_id))
+
     # ── Saved trips ───────────────────────────────────────────────────────
 
     def find_trip(trip_id):
@@ -251,6 +257,10 @@ def create_app(service, trips, db):
     @app.get("/api/trips/{trip_id}/pdf")
     def trip_pdf(trip_id: Id):
         return pdf(find_trip(trip_id))
+
+    @app.get("/api/trips/{trip_id}/map")
+    def trip_map(trip_id: Id):
+        return locate_plan(find_trip(trip_id))
 
     @app.delete("/api/trips/{trip_id}", status_code=204)
     def delete_trip(trip_id: Id, account_id: AccountId):

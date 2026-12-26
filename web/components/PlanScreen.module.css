@@ -43,6 +43,11 @@
   background: var(--surface);
 }
 
+.panel {
+  display: grid;
+  gap: var(--space-3);
+}
+
 .failed {
   display: grid;
   justify-items: start;

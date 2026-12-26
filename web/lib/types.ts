@@ -75,8 +75,32 @@ export type Plan = {
   weather_report?: Weather;
   itinerary?: Day[];
   critic_report?: { weaknesses?: string[]; recommendations?: string[] };
+  deals_report?: { offers?: Offer[] };
   revision_count?: number;
 };
+
+/** An offer from a web page. `url` is the page it came from. */
+export type Offer = {
+  platform: string;
+  title: string;
+  coupon: string;
+  description: string;
+  expiry: string;
+  url: string;
+};
+
+export type MapPlace = { name: string; lat: number; lon: number };
+
+export type MapData = {
+  center: MapPlace | null;
+  days: { day: number; places: MapPlace[] }[];
+  /** Places named in the plan that we couldn't put on the map. */
+  missing: string[];
+  /** False when the lookup ran out of time: ask again for the rest. */
+  complete: boolean;
+};
+
+export type SavedTrip = { trip_id: string; destination: string; created_at: string };
 
 export type Run = {
   run_id: string;

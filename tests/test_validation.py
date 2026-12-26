@@ -69,7 +69,7 @@ def test_visa_coerces_bool_and_days():
 
 def test_deals_accepts_dict_or_list_and_fills_defaults():
     out = validate_deals({"offers": [{"platform": "MMT"}, "junk"]})
-    assert len(out) == 1 and out[0]["coupon"] == "N/A"
+    assert len(out) == 1 and out[0]["coupon"] == ""
     assert validate_deals([{"platform": "X"}])[0]["platform"] == "X"
 
 

@@ -17,6 +17,23 @@ from config.json_parser import (
 
 )
 
+def _shorten(text, limit):
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def _itinerary_text(itinerary, max_chars=160):
+    """The day plan in few tokens: one line per day."""
+    fields = ("breakfast", "morning_activity", "lunch",
+              "afternoon_activity", "dinner")
+    lines = []
+    for day in itinerary or []:
+        if not isinstance(day, dict):
+            continue
+        parts = [_shorten(str(day.get(f) or ""), max_chars) for f in fields]
+        lines.append(f"Day {day.get('day')}: " + " | ".join(p for p in parts if p))
+    return "\n".join(lines) or "None"
+
+
 def llm_critic_review(
     requirements,
     critic_report,
@@ -29,7 +46,9 @@ def llm_critic_review(
 
     visa_report,
 
-    weather_report
+    weather_report,
+
+    itinerary=None
 
 ):
 
@@ -72,7 +91,13 @@ Rules
 - Judge the plan against what the traveller asked for.
 - An empty field, or a budget of 0, means the traveller did not say. Never
   lower the score or list a weakness for that.
+- A hotel rating of 0 means the rating wasn't found. Don't list that.
+- Day-by-day entries ending in "…" were shortened for this review. Don't
+  call them incomplete.
 - Give at most three strengths, weaknesses and recommendations.
+- Check the day-by-day plan against the traveller's interests and food
+  preference, and name the day when something doesn't fit. Don't call
+  anything missing that the plan already includes.
 
 Traveller Requirements
 
@@ -101,6 +126,10 @@ Visa Report
 Weather Report
 
 {weather_report}
+
+Day-by-Day Plan
+
+{_itinerary_text(itinerary)}
 """
 
     return invoke_llm_json(llm, prompt)
@@ -390,7 +419,9 @@ def critic_agent(state):
 
         visa_report,
 
-        weather_report
+        weather_report,
+
+        state.get("itinerary")
 
     )
 

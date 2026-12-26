@@ -1,6 +1,9 @@
 """PDF export of the travel plan."""
 
-from ui.pdf_export import build_travel_pdf
+import zlib
+import re
+
+from ui.pdf_export import build_travel_pdf, pdf_filename
 
 
 _FULL_STATE = {
@@ -20,8 +23,17 @@ _FULL_STATE = {
                     "remarks": "Domestic"},
     "itinerary": [{"day": 1, "morning_activity": "Baga Beach",
                    "places": ["Baga Beach", "Fort Aguada"]}],
-    "deals_report": {"offers": [{"platform": "MakeMyTrip",
-                                 "title": "10% off", "coupon": "WELCOME10"}]},
+    "budget_report": {"user_budget": 40000, "estimated_trip_cost": 46500,
+                      "flight_cost": 26000, "hotel_cost": 12000,
+                      "food_cost": 5000, "transport_cost": 2000,
+                      "activities_cost": 1500,
+                      "budget_reason": "Flights & hotels <cheapest found>"},
+    "critic_report": {"weaknesses": ["Day 2 is rushed"],
+                      "recommendations": ["Add a beach day"]},
+    "deals_report": {"offers": [
+        {"platform": "Example", "title": "10% off", "coupon": "GOA10",
+         "url": "https://www.example.com/goa"},
+        {"platform": "NoSource", "title": "Made up", "url": ""}]},
 }
 
 
@@ -43,3 +55,46 @@ def test_partial_state_ok():
         "itinerary": [{"day": 1, "morning_activity": "Beach"}],
     })
     assert pdf[:4] == b"%PDF"
+
+
+def _text(pdf):
+    """The words on the pages, from reportlab's compressed content streams."""
+    words = []
+    for stream in re.findall(rb"stream\r?\n(.*?)endstream", pdf, re.S):
+        try:
+            data = zlib.decompress(stream)
+        except zlib.error:
+            # reportlab wraps streams in ASCII85 by default
+            import base64
+            data = zlib.decompress(base64.a85decode(stream.strip(), adobe=True))
+        words += re.findall(rb"\((.*?)\) Tj", data)
+    return " ".join(w.decode("latin-1") for w in words)
+
+
+def test_pdf_follows_the_plan_page():
+    text = _text(build_travel_pdf(_FULL_STATE))
+    for expected in ("5 days in Goa", "Rs 46,500", "Rs 6,500 over your",
+                     "Rs 40,000 budget", "Day by day", "Baga Beach",
+                     "Sea View", "Rs 3,000 a night", "Not needed",
+                     "Day 2 is rushed", "Offers we found", "Code GOA10",
+                     "example.com", "Nothing has been booked"):
+        assert expected in text, expected
+    assert "Made up" not in text           # an offer without a source page
+    assert "Flights & hotels < cheapest found >" in text   # escaped, not markup
+
+
+def test_filename_is_safe():
+    assert pdf_filename(_FULL_STATE) == "travel-plan-5-days-in-goa.pdf"
+    weird = {"extracted_requirements": {"destination": 'Côte "d\'Azur"/..'}}
+    assert pdf_filename(weird) == "travel-plan-trip-to-c-te-d-azur.pdf"
+    assert pdf_filename(None) == "travel-plan-your-trip.pdf"
+
+
+def test_text_the_fonts_cant_draw_is_swapped():
+    from ui.pdf_export import _clean
+    assert _clean("street\u2011food for \u20b9500") == "street-food for Rs 500"
+    assert _clean("Café – “quoted” · 5…") == "Café – “quoted” · 5…"
+    assert _clean("Mahal \u0939\u0935\u093e") == "Mahal "
+    text = _text(build_travel_pdf({"weather_report": {"temperature": "19.62°C",
+                                                      "condition": "haze"}}))
+    assert "20°C, Haze" in text.replace("\\260", "°")
