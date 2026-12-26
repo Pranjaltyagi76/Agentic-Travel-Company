@@ -2,7 +2,8 @@
 
 The graph is compiled with `interrupt_before=["human_agent"]`, so a run
 executes every research/review agent, then PAUSES before the human step.
-The frontend:
+The Streamlit
+frontend (the API in backend/ drives the graph itself):
 
     1. calls start_planning(...)      -> runs up to the pause, returns the plan
     2. shows the plan + Approve/Reject
@@ -17,7 +18,7 @@ from graph.workflow import (
 )
 
 
-def _config(thread_id):
+def run_config(thread_id):
 
     return {
         "configurable": {
@@ -26,7 +27,7 @@ def _config(thread_id):
     }
 
 
-def _blank_state(user_query):
+def initial_state(user_query):
 
     # Minimal seed state. Reducer-backed / optional keys default inside agents.
     return {
@@ -60,8 +61,8 @@ def start_planning(user_query, thread_id):
     """
 
     return travel_graph.invoke(
-        _blank_state(user_query),
-        _config(thread_id)
+        initial_state(user_query),
+        run_config(thread_id)
     )
 
 
@@ -74,8 +75,8 @@ def stream_planning(user_query, thread_id):
     """
 
     for chunk in travel_graph.stream(
-        _blank_state(user_query),
-        _config(thread_id),
+        initial_state(user_query),
+        run_config(thread_id),
         stream_mode="updates"
     ):
 
@@ -90,7 +91,7 @@ def get_run_state(thread_id):
     """Return the full merged state for a (paused or finished) run."""
 
     return travel_graph.get_state(
-        _config(thread_id)
+        run_config(thread_id)
     ).values
 
 
@@ -98,7 +99,7 @@ def is_awaiting_human(thread_id):
     """True if a run is paused waiting for the human decision."""
 
     snapshot = travel_graph.get_state(
-        _config(thread_id)
+        run_config(thread_id)
     )
 
     return bool(snapshot.next) and (
@@ -113,7 +114,7 @@ def submit_human_decision(thread_id, decision, comments):
     revision_tasks). Safe no-op-ish if the thread isn't paused.
     """
 
-    config = _config(thread_id)
+    config = run_config(thread_id)
 
     # Merge the human's input into the checkpointed state...
     travel_graph.update_state(

@@ -25,6 +25,8 @@ memory/company_memory.json
 memory/.company_memory-*.tmp
 company_memory.sqlite
 company_memory.sqlite-*
+runs.sqlite
+runs.sqlite-*
 checkpoints.sqlite
 checkpoints.sqlite-*
 cache.sqlite

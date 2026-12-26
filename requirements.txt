@@ -1,5 +1,8 @@
 streamlit==1.46.1
 
+fastapi==0.168.5
+uvicorn==0.58.0
+
 langgraph==0.6.1
 langgraph-checkpoint-sqlite==2.0.11
 langgraph-checkpoint-postgres==2.0.25

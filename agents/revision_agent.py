@@ -10,6 +10,8 @@ To avoid double-merging the shared reducer keys (activity_log, messages, ...),
 it returns ONLY the domain outputs of the agents it re-runs.
 """
 
+from langgraph.config import get_stream_writer
+
 from agents.budget_agent import budget_agent
 from agents.deals_agent import deals_agent
 from agents.flight_agent import flight_agent
@@ -73,6 +75,14 @@ def _decide_reruns(revision):
     return reruns
 
 
+def _progress_writer():
+    """Reports each re-run agent live; does nothing outside a graph run."""
+    try:
+        return get_stream_writer()
+    except RuntimeError:
+        return lambda event: None
+
+
 def revision_agent(state):
 
     comments = state.get("human_comments", "") or ""
@@ -95,35 +105,27 @@ def revision_agent(state):
 
     updates = {"extracted_requirements": updated_requirements}
 
-    if reruns["budget"]:
-        out = budget_agent(work_state)
-        updates["budget_report"] = out.get("budget_report")
+    report_progress = _progress_writer()
 
-    if reruns["flight"]:
-        out = flight_agent(work_state)
-        for k in ("flight_options", "best_flight",
-                  "flight_verified", "flight_source"):
-            if k in out:
-                updates[k] = out[k]
+    def rerun(name, agent, keys):
+        if not reruns[name]:
+            return
+        progress = {"agent": f"{name}_agent", "data": {}}
+        report_progress({**progress, "status": "started"})
+        out = agent(work_state)
+        result = {k: out[k] for k in keys if k in out}
+        updates.update(result)
+        report_progress({**progress, "status": "completed", "data": result})
 
-    if reruns["hotel"]:
-        out = hotel_agent(work_state)
-        for k in ("hotel_options", "best_hotel",
-                  "hotel_verified", "hotel_source"):
-            if k in out:
-                updates[k] = out[k]
-
-    if reruns["visa"]:
-        updates["visa_report"] = visa_agent(work_state).get("visa_report")
-
-    if reruns["weather"]:
-        updates["weather_report"] = weather_agent(work_state).get("weather_report")
-
-    if reruns["itinerary"]:
-        updates["itinerary"] = itinerary_agent(work_state).get("itinerary")
-
-    if reruns["deals"]:
-        updates["deals_report"] = deals_agent(work_state).get("deals_report")
+    rerun("budget", budget_agent, ["budget_report"])
+    rerun("flight", flight_agent, [
+        "flight_options", "best_flight", "flight_verified", "flight_source"])
+    rerun("hotel", hotel_agent, [
+        "hotel_options", "best_hotel", "hotel_verified", "hotel_source"])
+    rerun("visa", visa_agent, ["visa_report"])
+    rerun("weather", weather_agent, ["weather_report"])
+    rerun("itinerary", itinerary_agent, ["itinerary"])
+    rerun("deals", deals_agent, ["deals_report"])
 
     # Record history, bump the guard, and clear the decision so the next
     # human review starts fresh.

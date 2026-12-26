@@ -1,0 +1,164 @@
+"""The HTTP API, end to end on the real graph with stubbed network calls."""
+
+import json
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import MemorySaver
+
+import backend.main as main
+from backend.run_service import RunService
+from graph.workflow import RESEARCH_AGENTS, graph
+from memory.trip_store import TripStore
+
+ACCOUNT = {"X-Account-Id": uuid.uuid4().hex}
+
+
+@pytest.fixture
+def client(db, stub_agents, monkeypatch):
+    monkeypatch.setattr(main, "POLL_SECONDS", 0.01)
+    travel_graph = graph.compile(
+        checkpointer=MemorySaver(), interrupt_before=["human_agent"])
+    app = main.create_app(RunService(db, travel_graph), TripStore(db), db)
+    return TestClient(app)
+
+
+def read_stream(client, run_id, after=None):
+    """Follow a run to its end; returns (events, end)."""
+    headers = {"Last-Event-ID": str(after)} if after else {}
+    response = client.get(f"/api/runs/{run_id}/stream", headers=headers)
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = []
+    for block in response.text.strip().split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in block.split("\n"))
+        if fields["event"] == "end":
+            return events, json.loads(fields["data"])
+        events.append({"id": int(fields["id"]), **json.loads(fields["data"])})
+    raise AssertionError("stream stopped without an end event")
+
+
+def start(client, query="3 days in Goa"):
+    response = client.post("/api/runs", json={"query": query})
+    assert response.status_code == 201
+    return response.json()["run_id"]
+
+
+def test_plan_revise_approve_save(client):
+    run_id = start(client)
+    events, end = read_stream(client, run_id)
+    assert end == {"status": "awaiting_review", "error": ""}
+
+    done = [e["agent"] for e in events if e["status"] == "completed"]
+    assert done[:2] == ["memory_agent", "planner_agent"]
+    assert set(done[2:9]) == set(RESEARCH_AGENTS)
+    assert done[9:] == ["supervisor_agent", "critic_agent"]
+    started = [e["agent"] for e in events if e["status"] == "started"]
+    assert sorted(started) == sorted(done)
+
+    # Results arrive with the agent that found them.
+    hotel = next(e for e in events
+                 if e["agent"] == "hotel_agent" and e["status"] == "completed")
+    assert hotel["data"]["hotel_options"][0]["hotel_name"] == "H"
+
+    # Reconnecting replays only what was missed.
+    seen = events[4]["id"]
+    assert read_stream(client, run_id, after=seen)[0] == events[5:]
+    assert read_stream(client, run_id, after=events[-1]["id"])[0] == []
+
+    run = client.get(f"/api/runs/{run_id}").json()
+    assert run["plan"]["extracted_requirements"]["destination"] == "Goa"
+    assert run["revisions_left"] == 5
+
+    url = f"/api/runs/{run_id}/decision"
+    assert client.post(url, json={
+        "decision": "revise", "comments": "make it 2 days"}).json() == {
+            "run_id": run_id, "status": "running"}
+    revised, end = read_stream(client, run_id, after=events[-1]["id"])
+    assert end["status"] == "awaiting_review"
+    # The agents re-run inside the revision are reported too.
+    assert {"revision_agent", "hotel_agent", "critic_agent"} <= {
+        e["agent"] for e in revised if e["status"] == "completed"}
+    assert client.get(f"/api/runs/{run_id}").json()["revisions_left"] == 4
+
+    assert client.post(url, json={"decision": "approve"}).json()[
+        "status"] == "approved"
+    assert client.post(url, json={"decision": "approve"}).status_code == 409
+
+    assert client.get(f"/api/runs/{run_id}/pdf").content.startswith(b"%PDF")
+
+    trip_id = client.post(
+        "/api/trips", json={"run_id": run_id}, headers=ACCOUNT
+    ).json()["trip_id"]
+    assert [t["trip_id"] for t in client.get(
+        "/api/trips", headers=ACCOUNT).json()] == [trip_id]
+    assert client.get(f"/api/trips/{trip_id}").json()["plan"][
+        "hotel_options"][0]["hotel_name"] == "H"
+    assert client.get(f"/api/trips/{trip_id}/pdf").content.startswith(b"%PDF")
+
+    # Holding the link lets someone view the trip, not delete it.
+    other = {"X-Account-Id": uuid.uuid4().hex}
+    assert client.get("/api/trips", headers=other).json() == []
+    assert client.delete(
+        f"/api/trips/{trip_id}", headers=other).status_code == 404
+    assert client.delete(
+        f"/api/trips/{trip_id}", headers=ACCOUNT).status_code == 204
+    assert client.get(f"/api/trips/{trip_id}").status_code == 404
+
+
+def test_unfinished_plan_cannot_be_used(client):
+    run_id = start(client)
+    assert client.post(f"/api/runs/{run_id}/decision",
+                       json={"decision": "approve"}).status_code == 409
+    assert client.get(f"/api/runs/{run_id}/pdf").status_code == 409
+    assert client.post(f"/api/runs/{run_id}/retry").status_code == 409
+    assert client.post("/api/trips", json={"run_id": run_id},
+                       headers=ACCOUNT).status_code == 409
+
+
+def test_revisions_run_out(client, monkeypatch):
+    monkeypatch.setattr(main, "MAX_REVISIONS", 0)
+    run_id = start(client)
+    read_stream(client, run_id)
+    url = f"/api/runs/{run_id}/decision"
+    assert client.post(url, json={
+        "decision": "revise", "comments": "cheaper"}).status_code == 409
+    assert client.post(url, json={"decision": "approve"}).status_code == 200
+
+
+def test_long_streams_end_so_the_browser_reconnects(client, monkeypatch):
+    monkeypatch.setattr(main, "MAX_STREAM_SECONDS", 0)
+    response = client.get(f"/api/runs/{start(client)}/stream")
+    assert "event: end" not in response.text
+
+
+def test_bad_input(client):
+    unknown = uuid.uuid4().hex
+    for path in ("", "/stream", "/pdf"):
+        assert client.get(f"/api/runs/{unknown}{path}").status_code == 404
+        assert client.get(f"/api/runs/not-an-id{path}").status_code == 422
+    for query in ("", "  a ", "x" * 1001):
+        assert client.post(
+            "/api/runs", json={"query": query}).status_code == 422
+    assert client.post("/api/runs", content='{"query": "Goa \\ud800 trip"}',
+                       headers={"Content-Type": "application/json"}
+                       ).status_code == 422
+    assert start(client, "Goa\0 trip")
+    assert client.get("/api/trips").status_code == 422      # no account id
+
+    run_id = start(client)
+    read_stream(client, run_id)
+    assert client.post(f"/api/runs/{run_id}/decision", json={
+        "decision": "revise", "comments": " "}).status_code == 422
+
+
+def test_health(client, db, monkeypatch):
+    assert client.get("/api/health").json() == {"status": "ok"}
+
+    def down(*args):
+        raise RuntimeError("password=secret")
+
+    monkeypatch.setattr(db, "query", down)
+    response = client.get("/api/health")
+    assert response.status_code == 503
+    assert "secret" not in response.text

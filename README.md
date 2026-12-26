@@ -14,7 +14,7 @@
 [![LangGraph](https://img.shields.io/badge/LangGraph-0.6-1C3C3C?logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
 [![Groq](https://img.shields.io/badge/Groq-GPT--OSS_120B-F55036?logo=meta&logoColor=white)](https://groq.com/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.46-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![Tests](https://img.shields.io/badge/tests-121_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
+[![Tests](https://img.shields.io/badge/tests-158_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
@@ -46,7 +46,7 @@ Most "AI travel planner" demos are a single prompt in a loop. This is a **statef
 - 🛡️ **Guardrails** — every LLM/tool output is **Pydantic-validated**, with automatic **JSON-retry** and a **model fallback** on rate limits.
 - 📊 **Observability** — per-run **token & cost tracking**; optional LangSmith tracing.
 
-Built, hardened, and covered by **121 automated tests** with CI and a Dockerfile.
+Built, hardened, and covered by **158 automated tests** with CI and a Dockerfile.
 
 ---
 
@@ -154,6 +154,33 @@ DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
 
 Tables are created on first start. Without it, the app uses local SQLite files.
 
+### 🔌 HTTP API
+
+A FastAPI backend for the upcoming web frontend. Interactive docs are at
+`http://localhost:8000/api/docs`.
+
+```bash
+uvicorn backend.main:app --no-access-log
+```
+
+| Request | Purpose |
+|---|---|
+| `POST /api/runs` | Submit a trip request: `{"query": "4 days in Goa under 40000"}` |
+| `GET /api/runs/{id}/stream` | Run the agents and stream their progress (server-sent events) |
+| `GET /api/runs/{id}` | The plan so far, its status and AI usage |
+| `POST /api/runs/{id}/decision` | `{"decision": "approve"}`, or `"revise"` with `"comments"` |
+| `POST /api/runs/{id}/retry` | Let a failed run continue |
+| `GET /api/runs/{id}/pdf` | Download the plan |
+| `/api/trips` | Save, list, share and delete trips |
+
+The stream sends an `agent` event when each agent starts and completes, with
+its results, then one `end` event. Close the `EventSource` on `end`. If the
+connection or the server drops before that, reconnecting replays the missed
+events and continues from the last finished agent.
+
+> **Not ready for the public yet.** There are no accounts or usage limits, so
+> anyone who can reach the API can use up your AI quota.
+
 ### 🐳 Or with Docker
 ```bash
 docker build -t ai-travel-company .
@@ -177,7 +204,7 @@ The image runs as an unprivileged user and ships a healthcheck on Streamlit's
 pytest
 ```
 
-**121 tests**, with no external network or API keys, covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, LLM calls per trip, caching, semantic memory, saved trips, and PDF export. Every push runs them via **GitHub Actions**.
+**158 tests**, with no external network or API keys, covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, LLM calls per trip, caching, semantic memory, saved trips, the HTTP API, resuming cut-off runs, and PDF export. Every push runs them via **GitHub Actions**.
 
 Storage tests run on SQLite by default. To run them on Postgres too, as CI does, set `TEST_DATABASE_URL`; each test uses its own temporary schema. On Neon, use the direct connection string for this, not the pooled one.
 
@@ -193,8 +220,9 @@ ai-travel-company/
 ├── state/           # Typed CompanyState + merge reducers
 ├── memory/          # Checkpoints, semantic memory, saved-trip store
 ├── ui/              # Map, metrics panel, PDF export
+├── backend/         # FastAPI: live progress stream, resumable runs, saved trips
 ├── config/          # LLM (+ fallback), database, settings, paths (DATA_DIR), metrics, logging
-├── tests/           # 121 pytest tests
+├── tests/           # 158 pytest tests
 ├── frontend.py      # Streamlit app
 ├── Dockerfile · .github/workflows/ci.yml
 ```
