@@ -9,8 +9,8 @@ _PLAN = {
 }
 
 
-def test_save_list_get_roundtrip():
-    store = TripStore(":memory:")
+def test_save_list_get_roundtrip(db):
+    store = TripStore(db)
     tid = store.save_trip("aarohi", _PLAN)
     # full uuid4 hex — a truncated share id is brute-forceable
     assert isinstance(tid, str) and len(tid) == 32
@@ -25,8 +25,8 @@ def test_save_list_get_roundtrip():
     assert loaded["flight_options"][0]["airline"] == "IndiGo"
 
 
-def test_trips_are_scoped_per_user():
-    store = TripStore(":memory:")
+def test_trips_are_scoped_per_user(db):
+    store = TripStore(db)
     store.save_trip("alice", _PLAN)
     store.save_trip("bob", _PLAN)
     assert len(store.list_trips("alice")) == 1
@@ -34,25 +34,25 @@ def test_trips_are_scoped_per_user():
     assert store.list_trips("carol") == []
 
 
-def test_share_id_works_across_users():
-    store = TripStore(":memory:")
+def test_share_id_works_across_users(db):
+    store = TripStore(db)
     tid = store.save_trip("alice", _PLAN)
     # bob can load alice's trip by share id
     assert store.get_trip(tid)["extracted_requirements"]["destination"] == "Goa"
     assert store.get_trip("nonexistent") is None
 
 
-def test_delete():
-    store = TripStore(":memory:")
+def test_delete(db):
+    store = TripStore(db)
     tid = store.save_trip("alice", _PLAN)
     assert store.delete_trip(tid, "alice") is True
     assert store.get_trip(tid) is None
     assert store.list_trips("alice") == []
 
 
-def test_delete_is_scoped_to_owner():
+def test_delete_is_scoped_to_owner(db):
     """Holding a share id lets you read a plan, not destroy it."""
-    store = TripStore(":memory:")
+    store = TripStore(db)
     tid = store.save_trip("alice", _PLAN)
 
     assert store.delete_trip(tid, "bob") is False
@@ -60,7 +60,7 @@ def test_delete_is_scoped_to_owner():
     assert len(store.list_trips("alice")) == 1
 
 
-def test_share_ids_are_unique():
-    store = TripStore(":memory:")
+def test_share_ids_are_unique(db):
+    store = TripStore(db)
     ids = {store.save_trip("alice", _PLAN) for _ in range(50)}
     assert len(ids) == 50

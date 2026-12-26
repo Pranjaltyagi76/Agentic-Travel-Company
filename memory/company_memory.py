@@ -1,118 +1,80 @@
-"""Append-only log of past trips, used by the memory agent for recall.
+"""Log of past trips, used by the memory agent for recall.
 
-Backed by a JSON file rather than SQLite because it's small and hand-readable.
-That makes it the weakest store in the app, so it's defensive on three fronts:
-
-- **Locking.** Research agents run in parallel worker threads, so the
-  read-modify-write in add_trip_memory is guarded; without it concurrent
-  appends silently drop each other.
-- **Corruption.** A truncated or hand-edited file returns an empty history
-  instead of raising, so a bad file degrades recall rather than breaking runs.
-- **Growth.** Kept to the most recent MAX_ENTRIES trips; this file is read in
-  full on every single run, so unbounded growth is a latency leak.
-
-Writes are atomic (temp file + replace) so an interrupted write can't leave a
-half-written file behind.
+Recall is a nice-to-have: if storage fails, the agent plans without it, so
+nothing here raises. Each trip is its own row, so concurrent writers can't
+overwrite each other.
 """
 
 import json
-import os
-import tempfile
-import threading
+import time
+import uuid
 
+from config.database import open_database
 from config.logging_config import get_logger
-from config.paths import COMPANY_MEMORY_FILE
+from config.paths import COMPANY_MEMORY_DB
 
 logger = get_logger(__name__)
 
-MEMORY_FILE = COMPANY_MEMORY_FILE
-
-# The memory agent loads every entry on each run, so this caps read cost as
-# much as disk use. Oldest entries are dropped first.
+# The memory agent loads and ranks these on every run, so this caps read cost.
 MAX_ENTRIES = 500
 
-_lock = threading.RLock()
+
+class CompanyMemory:
+
+    def __init__(self, db):
+        self._db = db
+        db.setup(lambda conn: conn.execute(
+            "CREATE TABLE IF NOT EXISTS company_memory ("
+            "id TEXT PRIMARY KEY, created_at DOUBLE PRECISION, "
+            "destination TEXT, entry_json TEXT)"
+        ))
+
+    def add(self, destination, budget, approved, comments):
+        entry = {
+            "destination": destination,
+            "budget": budget,
+            "approved": approved,
+            "comments": comments,
+        }
+        try:
+            self._db.execute(
+                "INSERT INTO company_memory "
+                "(id, created_at, destination, entry_json) VALUES (?, ?, ?, ?)",
+                (uuid.uuid4().hex, time.time(), destination,
+                 json.dumps(entry, default=str)),
+            )
+        except Exception as exc:
+            logger.warning("Could not save trip memory: %s", exc)
+
+    def load(self, destination=None):
+        """The most recent MAX_ENTRIES trips, oldest first."""
+        where, params = "", ()
+        if destination is not None:
+            where, params = "WHERE destination = ? ", (destination,)
+        try:
+            rows = self._db.query(
+                f"SELECT entry_json FROM company_memory {where}"
+                "ORDER BY created_at DESC LIMIT ?",
+                (*params, MAX_ENTRIES),
+            )
+            return [json.loads(row[0]) for row in reversed(rows)]
+        except Exception as exc:
+            logger.warning("Trip memory unavailable, planning without: %s", exc)
+            return []
+
+
+_memory = CompanyMemory(open_database(COMPANY_MEMORY_DB))
 
 
 def load_memory():
-    """Every remembered trip, oldest first. Never raises."""
-    if not os.path.exists(MEMORY_FILE):
-        return []
-
-    try:
-        with open(MEMORY_FILE, "r", encoding="utf-8") as file:
-            data = json.load(file)
-    except (OSError, ValueError) as exc:
-        # Malformed or unreadable: recall degrades to empty, the run continues.
-        logger.warning("Company memory unreadable (%s); starting empty.", exc)
-        return []
-
-    if not isinstance(data, list):
-        logger.warning("Company memory is not a list; ignoring its contents.")
-        return []
-
-    return data
-
-
-def save_memory(memory):
-    """Write the trip list atomically, trimmed to MAX_ENTRIES."""
-    memory = list(memory or [])[-MAX_ENTRIES:]
-
-    directory = os.path.dirname(MEMORY_FILE) or "."
-
-    try:
-        os.makedirs(directory, exist_ok=True)
-
-        # Write to a sibling temp file, then swap it in. os.replace is atomic
-        # on both POSIX and Windows, so readers never see a partial file.
-        handle, temp_path = tempfile.mkstemp(
-            dir=directory,
-            prefix=".company_memory-",
-            suffix=".tmp",
-        )
-        try:
-            with os.fdopen(handle, "w", encoding="utf-8") as file:
-                json.dump(memory, file, indent=4)
-            os.replace(temp_path, MEMORY_FILE)
-        except BaseException:
-            # Don't leave the temp file behind if the write or swap failed.
-            try:
-                os.unlink(temp_path)
-            except OSError:
-                pass
-            raise
-    except OSError as exc:
-        # Persistence is best-effort; losing recall must not fail a trip.
-        logger.warning("Could not persist company memory (%s).", exc)
+    """Every remembered trip, oldest first."""
+    return _memory.load()
 
 
 def add_trip_memory(destination, budget, approved, comments):
-
-    # Read-modify-write has to be atomic: the research agents run in parallel
-    # threads, so an unguarded append loses whichever write lands second.
-    with _lock:
-        memory = load_memory()
-
-        memory.append(
-            {
-                "destination": destination,
-                "budget": budget,
-                "approved": approved,
-                "comments": comments,
-            }
-        )
-
-        save_memory(memory)
+    _memory.add(destination, budget, approved, comments)
 
 
 def get_destination_history(destination):
-    """Past trips to one destination.
-
-    Entries are tolerated without a "destination" key — the file is
-    hand-editable, and a missing key shouldn't take down the memory agent.
-    """
-    return [
-        item
-        for item in load_memory()
-        if isinstance(item, dict) and item.get("destination") == destination
-    ]
+    """Past trips to one destination."""
+    return _memory.load(destination) if destination else []

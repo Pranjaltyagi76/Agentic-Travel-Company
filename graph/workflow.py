@@ -3,13 +3,8 @@ from langgraph.graph import (
     START,
     END
 )
-import sqlite3
-
-from langgraph.checkpoint.sqlite import (
-    SqliteSaver
-)
-from config.paths import (
-    CHECKPOINTS_DB
+from memory.checkpoints import (
+    make_checkpointer
 )
 from agents.hotel_agent import (
     hotel_agent
@@ -184,22 +179,9 @@ graph.add_edge(
     "supervisor_agent"
 )
 
-# SQLite checkpointer: durably persists run state (keyed by thread_id) to a
-# local file, so an interrupted human-in-the-loop run survives an app restart
-# and can still be resumed. check_same_thread=False + WAL let the parallel
-# research agents (which run in worker threads) share the connection safely.
-_checkpoint_conn = sqlite3.connect(
-    CHECKPOINTS_DB,
-    check_same_thread=False
-)
-_checkpoint_conn.execute(
-    "PRAGMA journal_mode=WAL"
-)
-
-checkpointer = SqliteSaver(
-    _checkpoint_conn
-)
-checkpointer.setup()
+# Durably persists run state keyed by thread_id, so an interrupted
+# human-in-the-loop run survives a restart and can still be resumed.
+checkpointer = make_checkpointer()
 
 # Pause the run before the human review step so a real person can approve or
 # request revisions. Resume by invoking again with the same thread_id after

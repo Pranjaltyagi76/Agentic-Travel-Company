@@ -8,9 +8,8 @@ The frontend:
     2. shows the plan + Approve/Reject
     3. calls submit_human_decision(...) -> resumes the graph to completion
 
-State is persisted by the SqliteSaver, keyed by thread_id, so a paused run
-outlives the Streamlit process and can still be resumed after a restart (see
-[[graph/workflow.py]] for the checkpointer setup).
+State is persisted by the checkpointer (see memory/checkpoints.py), keyed by
+thread_id, so a paused run outlives this process and can be resumed by another.
 """
 
 from graph.workflow import (

@@ -23,6 +23,8 @@ logs/
 travel_plans/
 memory/company_memory.json
 memory/.company_memory-*.tmp
+company_memory.sqlite
+company_memory.sqlite-*
 checkpoints.sqlite
 checkpoints.sqlite-*
 cache.sqlite

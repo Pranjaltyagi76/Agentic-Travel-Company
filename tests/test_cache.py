@@ -6,20 +6,21 @@ import time
 import tools.cache as cache_mod
 import tools.tool_manager as tmmod
 from tools.tool_manager import ToolManager
+from config.database import SQLiteDatabase
 from tools.cache import TTLCache, make_key
 from tools.tool_response import ToolResponse
 
 
 # ── TTLCache ──────────────────────────────────────────────────────────────
-def test_get_set_roundtrip():
-    c = TTLCache(":memory:")
+def test_get_set_roundtrip(db):
+    c = TTLCache(db)
     assert c.get("k") is None
     c.set("k", {"a": 1})
     assert c.get("k") == {"a": 1}
 
 
-def test_expired_entry_returns_none(monkeypatch):
-    c = TTLCache(":memory:")
+def test_expired_entry_returns_none(db, monkeypatch):
+    c = TTLCache(db)
     c.set("k", "v", ttl=60)
     assert c.get("k") == "v"
 
@@ -30,9 +31,9 @@ def test_expired_entry_returns_none(monkeypatch):
     assert c.get("k") is None
 
 
-def test_non_positive_ttl_disables_caching():
+def test_non_positive_ttl_disables_caching(db):
     """CACHE_TTL_SECONDS=0 must mean 'off', not 'cache forever'."""
-    c = TTLCache(":memory:")
+    c = TTLCache(db)
     c.set("k", "v", ttl=0)
     assert c.get("k") is None
 
@@ -40,26 +41,25 @@ def test_non_positive_ttl_disables_caching():
     assert c.get("k") is None
 
 
-def test_disabled_cache_never_serves():
-    c = TTLCache(":memory:", default_ttl=0)
+def test_disabled_cache_never_serves(db):
+    c = TTLCache(db, default_ttl=0)
     assert c.enabled is False
     c.set("k", "v")
     assert c.get("k") is None
 
 
-def test_legacy_never_expiring_rows_are_treated_as_stale():
+def test_legacy_never_expiring_rows_are_treated_as_stale(db):
     """Rows written by the old zero-TTL path stored expires=0.0 forever."""
-    c = TTLCache(":memory:")
-    c._conn.execute(
+    c = TTLCache(db)
+    db.execute(
         "INSERT INTO cache (key, value, expires) VALUES (?, ?, ?)",
         ("legacy", json.dumps("v"), 0.0),
     )
-    c._conn.commit()
     assert c.get("legacy") is None
 
 
-def test_purge_expired_removes_dead_rows(monkeypatch):
-    c = TTLCache(":memory:")
+def test_purge_expired_removes_dead_rows(db, monkeypatch):
+    c = TTLCache(db)
     c.set("live", "v", ttl=3600)
     c.set("dead", "v", ttl=60)
 
@@ -67,8 +67,41 @@ def test_purge_expired_removes_dead_rows(monkeypatch):
     monkeypatch.setattr(cache_mod.time, "time", lambda: _now + 300)
     assert c.purge_expired() == 1
 
-    remaining = c._conn.execute("SELECT key FROM cache").fetchall()
+    remaining = db.query("SELECT key FROM cache")
     assert [r[0] for r in remaining] == ["live"]
+
+
+def test_overwriting_a_key_replaces_value_and_expiry(db, monkeypatch):
+    c = TTLCache(db)
+    c.set("k", "old", ttl=60)
+    c.set("k", "new", ttl=3600)
+    _now = time.time()
+    monkeypatch.setattr(cache_mod.time, "time", lambda: _now + 300)
+    assert c.get("k") == "new"
+
+
+def test_expiry_is_precise_to_the_second(db, monkeypatch):
+    """A single-precision column would round a Unix time by up to a minute."""
+    c = TTLCache(db)
+    _now = time.time()
+    monkeypatch.setattr(cache_mod.time, "time", lambda: _now)
+    c.set("k", "v", ttl=10)
+    monkeypatch.setattr(cache_mod.time, "time", lambda: _now + 9)
+    assert c.get("k") == "v"
+    monkeypatch.setattr(cache_mod.time, "time", lambda: _now + 11)
+    assert c.get("k") is None
+
+
+def test_storage_failure_is_a_cache_miss(db, monkeypatch):
+    c = TTLCache(db)
+
+    def down(*a, **k):
+        raise RuntimeError("database unreachable")
+
+    monkeypatch.setattr(db, "query", down)
+    monkeypatch.setattr(db, "execute", down)
+    c.set("k", "v")
+    assert c.get("k") is None
 
 
 def test_make_key_is_order_independent_and_namespaced():
@@ -78,7 +111,7 @@ def test_make_key_is_order_independent_and_namespaced():
 
 # ── ToolManager caching ───────────────────────────────────────────────────
 def _isolate_cache(monkeypatch, ttl=3600):
-    monkeypatch.setattr(tmmod, "cache", TTLCache(":memory:"))
+    monkeypatch.setattr(tmmod, "cache", TTLCache(SQLiteDatabase(":memory:")))
     monkeypatch.setattr(tmmod, "cache_ttl_seconds", lambda: ttl)
 
 

@@ -1,4 +1,4 @@
-"""Small TTL cache (SQLite-backed) for tool results.
+"""Small TTL cache for tool results.
 
 Repeated identical tool calls — e.g. the same destination searched again, or a
 revision that doesn't change flight parameters — are served from cache instead
@@ -7,16 +7,20 @@ of re-hitting Tavily/the LLM. Only successful results are cached.
 Disable or tune via CACHE_TTL_SECONDS. A value <= 0 disables caching entirely:
 nothing is stored and nothing is served. (It used to mean "never expire", which
 was the exact opposite of what the docs promised.)
+
+The cache only saves work, so a storage failure counts as a miss.
 """
 
 import hashlib
 import json
 import os
-import sqlite3
-import threading
 import time
 
+from config.database import open_database
+from config.logging_config import get_logger
 from config.paths import CACHE_DB
+
+logger = get_logger(__name__)
 
 _DEFAULT_TTL = 3600
 
@@ -41,19 +45,16 @@ def make_key(namespace, params):
 
 class TTLCache:
 
-    def __init__(self, path=None, default_ttl=_DEFAULT_TTL):
+    def __init__(self, db, default_ttl=_DEFAULT_TTL):
         self.default_ttl = default_ttl
-        self._lock = threading.Lock()
         self._last_purge = time.monotonic()
-        self._conn = sqlite3.connect(
-            CACHE_DB if path is None else path,
-            check_same_thread=False,
-        )
-        self._conn.execute(
+        self._db = db
+        # DOUBLE PRECISION, not REAL: Postgres's REAL is too coarse to hold a
+        # Unix timestamp and would shift expiry times by a minute or more.
+        db.setup(lambda conn: conn.execute(
             "CREATE TABLE IF NOT EXISTS cache "
-            "(key TEXT PRIMARY KEY, value TEXT, expires REAL)"
-        )
-        self._conn.commit()
+            "(key TEXT PRIMARY KEY, value TEXT, expires DOUBLE PRECISION)"
+        ))
 
     @property
     def enabled(self):
@@ -63,23 +64,16 @@ class TTLCache:
         if not self.enabled:
             return None
 
-        with self._lock:
-            row = self._conn.execute(
-                "SELECT value, expires FROM cache WHERE key=?", (key,)
-            ).fetchone()
-        if not row:
-            return None
-        value, expires = row
-
-        # expires <= 0 only occurs in rows written by an older build, where a
-        # zero TTL was stored as "never expires". Treat those as stale.
-        if not expires or time.time() > expires:
-            self.delete(key)
-            return None
-
         try:
-            return json.loads(value)
-        except (ValueError, TypeError):
+            # Expiry <= 0 only occurs in rows written by an older build, where
+            # a zero TTL meant "never expires". This treats them as stale.
+            rows = self._db.query(
+                "SELECT value FROM cache WHERE key = ? AND expires > ?",
+                (key, time.time()),
+            )
+            return json.loads(rows[0][0]) if rows else None
+        except Exception as exc:
+            logger.warning("Cache read failed: %s", exc)
             return None
 
     def set(self, key, value, ttl=None):
@@ -89,36 +83,23 @@ class TTLCache:
         if ttl <= 0:
             return
 
-        expires = time.time() + ttl
         try:
-            payload = json.dumps(value)
-        except (TypeError, ValueError):
-            return  # non-serialisable -> skip caching
-
-        with self._lock:
-            self._conn.execute(
-                "INSERT OR REPLACE INTO cache (key, value, expires) "
-                "VALUES (?, ?, ?)",
-                (key, payload, expires),
+            self._db.execute(
+                "INSERT INTO cache (key, value, expires) VALUES (?, ?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET "
+                "value = excluded.value, expires = excluded.expires",
+                (key, json.dumps(value), time.time() + ttl),
             )
-            self._conn.commit()
-
-        self._maybe_purge()
+            self._maybe_purge()
+        except Exception as exc:
+            logger.warning("Cache write failed: %s", exc)
 
     def purge_expired(self):
-        """Drop every dead row; returns how many were removed.
-
-        Reads only evict the one key they touch, so a key that's written and
-        never read again would otherwise sit in the file forever.
-        """
-        with self._lock:
-            cursor = self._conn.execute(
-                "DELETE FROM cache WHERE expires <= 0 OR expires < ?",
-                (time.time(),),
-            )
-            self._conn.commit()
-            self._last_purge = time.monotonic()
-        return cursor.rowcount
+        """Drop every dead row; returns how many were removed."""
+        self._last_purge = time.monotonic()
+        return self._db.execute(
+            "DELETE FROM cache WHERE expires < ?", (time.time(),)
+        )
 
     def _maybe_purge(self):
         """Purge on write, but at most once per _PURGE_INTERVAL_SECONDS."""
@@ -126,16 +107,6 @@ class TTLCache:
             return
         self.purge_expired()
 
-    def delete(self, key):
-        with self._lock:
-            self._conn.execute("DELETE FROM cache WHERE key=?", (key,))
-            self._conn.commit()
-
-    def clear(self):
-        with self._lock:
-            self._conn.execute("DELETE FROM cache")
-            self._conn.commit()
-
 
 # Module-level singleton used by the tool manager.
-cache = TTLCache(default_ttl=cache_ttl_seconds())
+cache = TTLCache(open_database(CACHE_DB), default_ttl=cache_ttl_seconds())

@@ -21,6 +21,7 @@ import tools.itinerary_tool as itinerary
 import tools.tool_manager as tool_manager_module
 import tools.visa_tool as visa
 import tools.weather_tool as weather
+from config.database import SQLiteDatabase
 from graph.workflow import graph
 from tools.cache import TTLCache
 from tools.tool_response import ToolResponse
@@ -74,7 +75,7 @@ def run_trip(monkeypatch):
     )
     monkeypatch.setattr(weather, "OPENWEATHER_API_KEY", "k")
     monkeypatch.setattr(weather.requests, "get", lambda *a, **k: _Weather())
-    monkeypatch.setattr(tool_manager_module, "cache", TTLCache(":memory:"))
+    monkeypatch.setattr(tool_manager_module, "cache", TTLCache(SQLiteDatabase(":memory:")))
 
     app = graph.compile(
         checkpointer=MemorySaver(), interrupt_before=["human_agent"])

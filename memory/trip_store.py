@@ -1,4 +1,4 @@
-"""Persistent store for saved/shareable trips (SQLite).
+"""Persistent store for saved/shareable trips.
 
 There is no authentication. Access is capability-based instead: both the
 account id and the share id are full random uuid4 hex, so neither can be
@@ -11,28 +11,26 @@ never render someone else's.
 """
 
 import json
-import sqlite3
-import threading
 import uuid
 from datetime import datetime
 
+from config.database import open_database
 from config.paths import TRIPS_DB
 
 
 class TripStore:
 
-    def __init__(self, path=None):
-        self._lock = threading.Lock()
-        self._conn = sqlite3.connect(
-            TRIPS_DB if path is None else path,
-            check_same_thread=False,
-        )
-        self._conn.execute(
+    def __init__(self, db):
+        self._db = db
+        db.setup(lambda conn: conn.execute(
             "CREATE TABLE IF NOT EXISTS saved_trips ("
             "trip_id TEXT PRIMARY KEY, user_id TEXT, destination TEXT, "
             "created_at TEXT, plan_json TEXT)"
-        )
-        self._conn.commit()
+        ))
+        db.setup(lambda conn: conn.execute(
+            "CREATE INDEX IF NOT EXISTS saved_trips_by_user "
+            "ON saved_trips (user_id, created_at)"
+        ))
 
     def save_trip(self, user_id, plan):
         """Persist a plan under user_id; return its share id.
@@ -45,23 +43,22 @@ class TripStore:
             (plan or {}).get("extracted_requirements", {}) or {}
         ).get("destination", "Trip")
         created = datetime.now().isoformat(timespec="seconds")
-        with self._lock:
-            self._conn.execute(
-                "INSERT INTO saved_trips VALUES (?, ?, ?, ?, ?)",
-                (trip_id, user_id or "guest", destination, created,
-                 json.dumps(plan or {}, default=str)),
-            )
-            self._conn.commit()
+        self._db.execute(
+            "INSERT INTO saved_trips "
+            "(trip_id, user_id, destination, created_at, plan_json) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (trip_id, user_id or "guest", destination, created,
+             json.dumps(plan or {}, default=str)),
+        )
         return trip_id
 
     def list_trips(self, user_id):
         """Trips saved by a user, newest first (metadata only)."""
-        with self._lock:
-            rows = self._conn.execute(
-                "SELECT trip_id, destination, created_at FROM saved_trips "
-                "WHERE user_id=? ORDER BY created_at DESC",
-                (user_id or "guest",),
-            ).fetchall()
+        rows = self._db.query(
+            "SELECT trip_id, destination, created_at FROM saved_trips "
+            "WHERE user_id = ? ORDER BY created_at DESC",
+            (user_id or "guest",),
+        )
         return [
             {"trip_id": r[0], "destination": r[1], "created_at": r[2]}
             for r in rows
@@ -69,14 +66,13 @@ class TripStore:
 
     def get_trip(self, trip_id):
         """Load a saved plan by share id (works for any user)."""
-        with self._lock:
-            row = self._conn.execute(
-                "SELECT plan_json FROM saved_trips WHERE trip_id=?", (trip_id,)
-            ).fetchone()
-        if not row:
+        rows = self._db.query(
+            "SELECT plan_json FROM saved_trips WHERE trip_id = ?", (trip_id,)
+        )
+        if not rows:
             return None
         try:
-            return json.loads(row[0])
+            return json.loads(rows[0][0])
         except (ValueError, TypeError):
             return None
 
@@ -86,14 +82,11 @@ class TripStore:
         Scoped by owner so that holding a share id lets you read a plan
         without also letting you destroy it.
         """
-        with self._lock:
-            cursor = self._conn.execute(
-                "DELETE FROM saved_trips WHERE trip_id=? AND user_id=?",
-                (trip_id, user_id or "guest"),
-            )
-            self._conn.commit()
-        return cursor.rowcount > 0
+        return self._db.execute(
+            "DELETE FROM saved_trips WHERE trip_id = ? AND user_id = ?",
+            (trip_id, user_id or "guest"),
+        ) > 0
 
 
 # Module-level singleton used by the frontend.
-trip_store = TripStore()
+trip_store = TripStore(open_database(TRIPS_DB))

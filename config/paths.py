@@ -5,6 +5,9 @@ company memory, logs, exported plans — lives under one directory so a
 container can mount a single volume and keep it all. Defaults to the project
 root, which preserves the original layout for local development.
 
+With DATABASE_URL set, all of these except logs and exported plans live in
+Postgres instead (see config/database.py) and these files go unused.
+
 Set DATA_DIR to relocate:
 
     docker run -v travel-data:/data -e DATA_DIR=/data ...
@@ -47,6 +50,6 @@ def data_path(*parts):
 CHECKPOINTS_DB = data_path("checkpoints.sqlite")
 CACHE_DB = data_path("cache.sqlite")
 TRIPS_DB = data_path("trips.sqlite")
-COMPANY_MEMORY_FILE = data_path("memory", "company_memory.json")
+COMPANY_MEMORY_DB = data_path("company_memory.sqlite")
 LOG_DIR = data_path("logs")
 TRAVEL_PLANS_DIR = data_path("travel_plans")

@@ -14,7 +14,7 @@
 [![LangGraph](https://img.shields.io/badge/LangGraph-0.6-1C3C3C?logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
 [![Groq](https://img.shields.io/badge/Groq-GPT--OSS_120B-F55036?logo=meta&logoColor=white)](https://groq.com/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.46-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![Tests](https://img.shields.io/badge/tests-94_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
+[![Tests](https://img.shields.io/badge/tests-121_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
@@ -40,13 +40,13 @@ Most "AI travel planner" demos are a single prompt in a loop. This is a **statef
 
 - 🧠 **True multi-agent orchestration** on **LangGraph** — a supervisor/critic hierarchy over 10 worker agents.
 - ⚡ **Parallel execution** — the 7 research agents fan out and run concurrently, then join (≈3–5× faster than a serial chain).
-- 🙋 **Real human-in-the-loop** — the graph genuinely **pauses** at a review step (`interrupt`), then **resumes** on your decision, all on a **durable SQLite checkpointer** (survives restarts).
+- 🙋 **Real human-in-the-loop** — the graph genuinely **pauses** at a review step (`interrupt`), then **resumes** on your decision, all on a **durable Postgres checkpointer** (survives restarts).
 - 🔄 **Graph-native revision loop** — reject a plan and the graph re-plans just the affected parts, re-reviews, and pauses again.
 - 🛫 **Honest data** — flights & hotels are extracted from live web search and labelled **“Estimated”**, so they never masquerade as bookable fares.
 - 🛡️ **Guardrails** — every LLM/tool output is **Pydantic-validated**, with automatic **JSON-retry** and a **model fallback** on rate limits.
 - 📊 **Observability** — per-run **token & cost tracking**; optional LangSmith tracing.
 
-Built, hardened, and covered by **94 automated tests** with CI and a Dockerfile.
+Built, hardened, and covered by **121 automated tests** with CI and a Dockerfile.
 
 ---
 
@@ -98,7 +98,7 @@ flowchart TD
 
 **Design highlights**
 - **Merge reducers** on shared state keys make the parallel fan-out collision-free.
-- **`interrupt_before` + `SqliteSaver`** give durable, resumable human-in-the-loop.
+- **`interrupt_before` + `PostgresSaver`** give durable, resumable human-in-the-loop.
 - **Tool fallback chain:** Tavily+LLM → LLM → placeholder, each validated; only genuine successes are cached.
 
 ---
@@ -109,7 +109,7 @@ flowchart TD
 **LLM:** Groq — GPT-OSS 120B for reasoning, GPT-OSS 20B for extraction (each falls back to the other)
 **Data APIs:** Tavily (search) · OpenWeather · Nominatim/Geopy
 **UI:** Streamlit · Folium · Matplotlib
-**Persistence:** SQLite (checkpoints, cache, trips)
+**Persistence:** Postgres / Neon (checkpoints, cache, trips, memory), with SQLite files as the local default
 **Validation & Docs:** Pydantic · ReportLab (PDF)
 **Quality:** Pytest · GitHub Actions · Docker
 
@@ -142,6 +142,18 @@ Fill in `.env` (free tiers available for all):
 streamlit run frontend.py
 ```
 
+### 🗄️ Database (needed for deployment)
+
+Paused runs, the tool cache, saved trips and trip memory go to Postgres when
+`DATABASE_URL` is set. Create a free project at [neon.com](https://neon.com),
+copy its **pooled** connection string and add it to `.env`:
+
+```bash
+DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
+```
+
+Tables are created on first start. Without it, the app uses local SQLite files.
+
 ### 🐳 Or with Docker
 ```bash
 docker build -t ai-travel-company .
@@ -151,7 +163,7 @@ docker run --env-file .env -v travel-data:/data -p 8501:8501 ai-travel-company
 The image runs as an unprivileged user and ships a healthcheck on Streamlit's
 `/_stcore/health`.
 
-> **Mount the volume.** All mutable state — checkpoints, tool cache, saved
+> **Set `DATABASE_URL`, or mount the volume.** Without a database, all mutable state — checkpoints, tool cache, saved
 > trips, company memory, logs — lives under `DATA_DIR` (`/data` in the image).
 > Without a volume it goes to the container's writable layer and every saved
 > trip and paused run is discarded on restart. Locally `DATA_DIR` defaults to
@@ -165,7 +177,9 @@ The image runs as an unprivileged user and ships a healthcheck on Streamlit's
 pytest
 ```
 
-**94 tests**, fully hermetic (no network, no API keys), covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, LLM calls per trip, caching, semantic memory, saved trips, and PDF export. Every push runs them via **GitHub Actions**.
+**121 tests**, with no external network or API keys, covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, LLM calls per trip, caching, semantic memory, saved trips, and PDF export. Every push runs them via **GitHub Actions**.
+
+Storage tests run on SQLite by default. To run them on Postgres too, as CI does, set `TEST_DATABASE_URL`; each test uses its own temporary schema. On Neon, use the direct connection string for this, not the pooled one.
 
 ---
 
@@ -179,8 +193,8 @@ ai-travel-company/
 ├── state/           # Typed CompanyState + merge reducers
 ├── memory/          # Checkpoints, semantic memory, saved-trip store
 ├── ui/              # Map, metrics panel, PDF export
-├── config/          # LLM (+ fallback), settings, paths (DATA_DIR), metrics, logging
-├── tests/           # 94 pytest tests
+├── config/          # LLM (+ fallback), database, settings, paths (DATA_DIR), metrics, logging
+├── tests/           # 121 pytest tests
 ├── frontend.py      # Streamlit app
 ├── Dockerfile · .github/workflows/ci.yml
 ```
@@ -204,7 +218,7 @@ There is **no login**. Access is capability-based instead:
 
 This is deliberate for a demo deployment: no passwords to store, nothing
 enumerable. It is **not** a substitute for real auth — anyone who obtains a key
-has full access to it, and keys are stored in plaintext in `trips.sqlite`.
+has full access to it, and keys are stored in plaintext in the database.
 
 ---
 
