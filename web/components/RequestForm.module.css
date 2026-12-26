@@ -1,0 +1,61 @@
+.form {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  max-width: 44rem;
+  margin-top: var(--space-5);
+}
+
+.form label {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.hint {
+  margin-top: calc(-1 * var(--space-2));
+  color: var(--on-sign-muted);
+}
+
+.form textarea {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--on-sign);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  resize: vertical;
+}
+
+.error {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--alert-soft);
+  color: var(--alert);
+  font-weight: 600;
+}
+
+.examplesLabel {
+  margin-top: var(--space-4);
+  color: var(--on-sign-muted);
+}
+
+.examples {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.examples button {
+  min-height: 2.75rem;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--stone);
+  cursor: pointer;
+}
+
+.examples button:hover {
+  text-decoration-thickness: 3px;
+}

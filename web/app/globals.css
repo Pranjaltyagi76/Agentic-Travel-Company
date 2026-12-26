@@ -1,0 +1,139 @@
+/* Design tokens: Indian highway signs and kilometre stones. */
+:root {
+  color-scheme: light dark;
+
+  --page: #f3f5f2;
+  --surface: #ffffff;
+  --ink: #14211b;
+  --muted: #4b5a52;
+  --line: #cfd8d1;
+  --control-line: #76857c;
+
+  --sign: #00573a;
+  --on-sign: #ffffff;
+  --on-sign-muted: #d3e6dc;
+  --stone: #ffc20e;
+  --on-stone: #14211b;
+
+  --action: #00573a;
+  --action-hover: #003f2a;
+  --on-action: #ffffff;
+  --done: #00704a;
+  --alert: #a3261b;
+  --alert-soft: #fbeae8;
+  --note-soft: #fff4d1;
+  --focus: #0b57d0;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  --radius: 6px;
+  --radius-sign: 14px;
+
+  --text-small: 0.9375rem;
+  --text-body: 1.0625rem;
+  --text-title: 1.5rem;
+  --text-sign: clamp(2rem, 1.1rem + 4vw, 3.75rem);
+
+  --font: "Overpass Variable", "Noto Sans", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0f1613;
+    --surface: #18211d;
+    --ink: #e8eee9;
+    --muted: #a9b8af;
+    --line: #2f3d36;
+    --control-line: #7f9187;
+
+    --sign: #004a31;
+    --action: #ffc20e;
+    --action-hover: #ffd454;
+    --on-action: #14211b;
+    --done: #5fd0a0;
+    --alert: #ff9d92;
+    --alert-soft: #3a1c19;
+    --note-soft: #332a0c;
+    --focus: #9cc2ff;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 400 var(--text-body) / 1.55 var(--font);
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: var(--text-title);
+  font-weight: 800;
+}
+
+p,
+li,
+dd {
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

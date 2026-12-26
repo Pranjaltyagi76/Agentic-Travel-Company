@@ -1,0 +1,192 @@
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import type { Run } from "@/lib/types";
+
+import { PlanScreen } from "./PlanScreen";
+
+const ID = "a".repeat(32);
+
+class FakeEventSource extends EventTarget {
+  static CLOSED = 2;
+  static opened: FakeEventSource[] = [];
+  static get last() {
+    return FakeEventSource.opened.at(-1)!;
+  }
+  readyState = 1;
+  onopen?: () => void;
+  onerror?: () => void;
+
+  constructor(readonly url: string) {
+    super();
+    FakeEventSource.opened.push(this);
+  }
+  close() {
+    this.readyState = 2;
+  }
+  agent(id: number, event: object) {
+    act(() => {
+      this.dispatchEvent(
+        new MessageEvent("agent", { data: JSON.stringify(event), lastEventId: String(id) }),
+      );
+    });
+  }
+  end() {
+    act(() => {
+      this.dispatchEvent(new MessageEvent("end", { data: "{}" }));
+    });
+  }
+}
+
+let run: Run;
+let posts: { url: string; body: unknown }[];
+let respond: (url: string) => { status: number };
+
+beforeEach(() => {
+  FakeEventSource.opened = [];
+  posts = [];
+  respond = () => ({ status: 200 });
+  run = {
+    run_id: ID,
+    query: "Goa please",
+    status: "awaiting_review",
+    error: "",
+    revisions_left: 5,
+    plan: {
+      extracted_requirements: { destination: "Goa", days: 3, budget: 20000 },
+      budget_report: { user_budget: 20000, estimated_trip_cost: 25000 },
+    },
+  };
+  vi.stubGlobal("EventSource", FakeEventSource);
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") posts.push({ url, body: JSON.parse(String(init.body)) });
+    const { status } = respond(url);
+    return new Response(JSON.stringify(run), { status });
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+test("the plan fills in while the agents work, then can be reviewed", async () => {
+  run = { ...run, status: "running", plan: {} };
+  render(<PlanScreen id={ID} />);
+  await screen.findByText("Goa please");
+  await waitFor(() => expect(FakeEventSource.opened).toHaveLength(1));
+  expect(FakeEventSource.last.url).toBe(`/api/runs/${ID}/stream?after=0`);
+
+  FakeEventSource.last.agent(1, {
+    agent: "planner_agent",
+    status: "completed",
+    data: { extracted_requirements: { destination: "Goa", days: 3 } },
+  });
+  expect(screen.getByRole("heading", { level: 1, name: "3 days in Goa" })).toBeTruthy();
+  FakeEventSource.last.agent(2, {
+    agent: "hotel_agent",
+    status: "completed",
+    data: { hotel_options: [{ hotel_name: "Sea View", location: "", price_per_night: 0, rating: 0 }] },
+  });
+  const hotels = screen.getByRole("region", { name: "Hotels" });
+  expect(within(hotels).getByText("Price not found")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Approve plan" })).toBeNull();
+
+  run = { ...run, status: "awaiting_review" };
+  FakeEventSource.last.end();
+  expect(await screen.findByRole("button", { name: "Approve plan" })).toBeTruthy();
+  expect(FakeEventSource.last.readyState).toBe(FakeEventSource.CLOSED);
+});
+
+test("asking for changes follows the agents from the last event seen", async () => {
+  run = { ...run, status: "running" };
+  render(<PlanScreen id={ID} />);
+  await waitFor(() => expect(FakeEventSource.opened).toHaveLength(1));
+  FakeEventSource.last.agent(7, { agent: "critic_agent", status: "completed" });
+  run = { ...run, status: "awaiting_review" };
+  FakeEventSource.last.end();
+
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Ask for changes" }));
+  await user.click(screen.getByRole("button", { name: "Update plan" }));
+  expect(screen.getByRole("alert").textContent).toBe("Say what you’d like to change.");
+  expect(posts).toEqual([]);
+
+  await user.type(screen.getByLabelText("What should change?"), "make it 2 days");
+  await user.click(screen.getByRole("button", { name: "Update plan" }));
+  expect(posts).toEqual([
+    { url: `/api/runs/${ID}/decision`, body: { decision: "revise", comments: "make it 2 days" } },
+  ]);
+  await waitFor(() => expect(FakeEventSource.opened).toHaveLength(2));
+  expect(FakeEventSource.last.url).toBe(`/api/runs/${ID}/stream?after=7`);
+  // The button that had focus is gone; focus moves to the progress.
+  expect(document.activeElement?.id).toBe("progress");
+  expect(document.activeElement?.textContent).toBe("Updating your plan");
+});
+
+test("approving", async () => {
+  render(<PlanScreen id={ID} />);
+  const button = await screen.findByRole("button", { name: "Approve plan" });
+  expect(screen.getByText("₹5,000 over your ₹20,000 budget")).toBeTruthy();
+  run = { ...run, status: "approved" };
+  await userEvent.click(button);
+  const done = await screen.findByRole("heading", { name: "Plan approved" });
+  await waitFor(() => expect(document.activeElement).toBe(done));
+});
+
+test("a plan reviewed in another tab shows where it stands", async () => {
+  render(<PlanScreen id={ID} />);
+  const button = await screen.findByRole("button", { name: "Approve plan" });
+  run = { ...run, status: "approved" };
+  respond = (url) => ({ status: url.endsWith("/decision") ? 409 : 200 });
+  await userEvent.click(button);
+  expect(await screen.findByRole("heading", { name: "Plan approved" })).toBeTruthy();
+});
+
+test("a failed approval can be repeated", async () => {
+  render(<PlanScreen id={ID} />);
+  const button = await screen.findByRole("button", { name: "Approve plan" });
+  respond = () => ({ status: 500 });
+  await userEvent.click(button);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/try again/);
+  expect(screen.getByRole("button", { name: "Approve plan" })).toBeTruthy();
+});
+
+test("a failed run can be retried", async () => {
+  run = { ...run, status: "failed", error: "The AI service is busy." };
+  render(<PlanScreen id={ID} />);
+  expect(await screen.findByText("The AI service is busy.")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(FakeEventSource.opened).toHaveLength(1));
+  expect(posts[0].url).toBe(`/api/runs/${ID}/retry`);
+});
+
+test("a refused stream is opened again", async () => {
+  run = { ...run, status: "running" };
+  render(<PlanScreen id={ID} />);
+  await waitFor(() => expect(FakeEventSource.opened).toHaveLength(1));
+  vi.useFakeTimers();
+  FakeEventSource.last.close();
+  act(() => FakeEventSource.last.onerror?.());
+  expect(screen.getByText(/Reconnecting/)).toBeTruthy();
+  act(() => vi.advanceTimersByTime(3000));
+  expect(FakeEventSource.opened).toHaveLength(2);
+  act(() => FakeEventSource.last.onopen?.());
+  expect(screen.queryByText(/Reconnecting/)).toBeNull();
+});
+
+test("unknown plans and lost connections are told apart", async () => {
+  respond = () => ({ status: 404 });
+  render(<PlanScreen id={ID} />);
+  expect(await screen.findByText("We can’t find this plan")).toBeTruthy();
+  cleanup();
+
+  respond = () => ({ status: 500 });
+  render(<PlanScreen id={ID} />);
+  const again = await screen.findByRole("button", { name: "Try again" });
+  respond = () => ({ status: 200 });
+  await userEvent.click(again);
+  expect(await screen.findByRole("heading", { level: 1, name: "3 days in Goa" })).toBeTruthy();
+});

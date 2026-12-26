@@ -1,0 +1,42 @@
+.panel,
+.form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.panel h2:focus-visible {
+  outline: none;
+}
+
+.form label {
+  font-weight: 700;
+}
+
+.form textarea {
+  width: 100%;
+  padding: var(--space-3);
+  border: 2px solid var(--control-line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  resize: vertical;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.form .hint {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.error {
+  color: var(--alert);
+  font-weight: 600;
+}

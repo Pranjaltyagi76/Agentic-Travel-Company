@@ -1,0 +1,18 @@
+.sign {
+  /* The white line that runs just inside the edge of a road sign. */
+  outline: 2px solid var(--on-sign);
+  outline-offset: -9px;
+  border-radius: var(--radius-sign);
+  background: var(--sign);
+  color: var(--on-sign);
+  padding: clamp(1.75rem, 4vw, 3rem);
+  --focus: var(--stone);
+}
+
+.title {
+  font-size: var(--text-sign);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}

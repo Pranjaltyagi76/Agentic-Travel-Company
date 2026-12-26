@@ -30,6 +30,7 @@ travel_plans/
 memory/company_memory.json
 
 # ── Dev-only, not needed at runtime ───────────────────────
+web/
 tests/
 conftest.py
 pytest.ini

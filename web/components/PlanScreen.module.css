@@ -1,0 +1,78 @@
+.loading {
+  padding-block: var(--space-7);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin-top: var(--space-4);
+  font-size: 1.125rem;
+}
+
+.query {
+  max-width: 42rem;
+  margin-top: var(--space-4);
+}
+
+.columns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.plan {
+  min-width: 0;
+}
+
+.plan > :first-child {
+  border-top: 0;
+  padding-top: var(--space-2);
+}
+
+.ready {
+  margin-top: var(--space-5);
+  font-weight: 600;
+}
+
+.sticky {
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.failed {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+@media (min-width: 60rem) {
+  .columns {
+    display: grid;
+    grid-template-columns: 1fr 22rem;
+    gap: var(--space-7);
+  }
+
+  /* The review is beside the plan here, already in view. */
+  .ready {
+    display: none;
+  }
+
+  .columns aside {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .plan {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .sticky {
+    position: sticky;
+    top: var(--space-4);
+  }
+}

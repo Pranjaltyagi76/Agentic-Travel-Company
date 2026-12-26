@@ -1,0 +1,22 @@
+.next {
+  margin-top: var(--space-6);
+}
+
+.steps {
+  counter-reset: step;
+  display: grid;
+  gap: var(--space-4);
+  max-width: 42rem;
+  margin-top: var(--space-4);
+}
+
+.steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 1.75rem 1fr;
+}
+
+.steps li::before {
+  content: counter(step);
+  font-weight: 800;
+}

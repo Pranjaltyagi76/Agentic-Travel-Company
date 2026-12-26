@@ -1,0 +1,7 @@
+.notice {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  max-width: 36rem;
+  padding-block: var(--space-7);
+}

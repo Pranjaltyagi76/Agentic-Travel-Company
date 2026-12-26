@@ -15,7 +15,7 @@ import json
 import time
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Header, HTTPException, Path, Response
+from fastapi import FastAPI, Header, HTTPException, Path, Query, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -133,19 +133,23 @@ def create_app(service, trips, db):
 
     @app.get("/api/runs/{run_id}/stream")
     async def stream_run(
-        run_id: Id, last_event_id: Annotated[int, Header(ge=0)] = 0
+        run_id: Id,
+        after: Annotated[int, Query(ge=0)] = 0,
+        last_event_id: Annotated[int, Header(ge=0)] = 0,
     ):
         """Live progress as server-sent events; also does the planning.
 
         `agent` events say which agent started or completed, with its results.
         `end` carries the status the run reached; close the EventSource then,
         or it reconnects. Reconnecting is safe at any time: it replays missed
-        events and resumes the run if its server went away.
+        events and resumes the run if its server went away. A browser only
+        sends Last-Event-ID when it reconnects by itself, so a page that opens
+        a new stream passes the last id it saw as `after`.
         """
         await run_in_threadpool(find_run, run_id)
 
         async def events():
-            after = last_event_id
+            seen = max(after, last_event_id)
             started = last_sent = time.monotonic()
 
             while time.monotonic() - started < MAX_STREAM_SECONDS:
@@ -153,10 +157,10 @@ def create_app(service, trips, db):
                 # event can appear that the second read would miss.
                 run = await run_in_threadpool(service.store.get, run_id)
                 new = await run_in_threadpool(
-                    service.store.events, run_id, after)
+                    service.store.events, run_id, seen)
 
-                for after, event in new:
-                    yield _sse("agent", event, after)
+                for seen, event in new:
+                    yield _sse("agent", event, seen)
                     last_sent = time.monotonic()
 
                 if run.status != RUNNING:

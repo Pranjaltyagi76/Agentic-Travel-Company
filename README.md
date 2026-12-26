@@ -14,7 +14,7 @@
 [![LangGraph](https://img.shields.io/badge/LangGraph-0.6-1C3C3C?logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
 [![Groq](https://img.shields.io/badge/Groq-GPT--OSS_120B-F55036?logo=meta&logoColor=white)](https://groq.com/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.46-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![Tests](https://img.shields.io/badge/tests-158_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
+[![Tests](https://img.shields.io/badge/tests-169_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
@@ -46,7 +46,7 @@ Most "AI travel planner" demos are a single prompt in a loop. This is a **statef
 - 🛡️ **Guardrails** — every LLM/tool output is **Pydantic-validated**, with automatic **JSON-retry** and a **model fallback** on rate limits.
 - 📊 **Observability** — per-run **token & cost tracking**; optional LangSmith tracing.
 
-Built, hardened, and covered by **158 automated tests** with CI and a Dockerfile.
+Built, hardened, and covered by **169 automated tests** with CI and a Dockerfile.
 
 ---
 
@@ -154,9 +154,28 @@ DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
 
 Tables are created on first start. Without it, the app uses local SQLite files.
 
+### 🖥️ Website (in development)
+
+The Next.js site that will replace the Streamlit app. It needs Node 20.9 or
+newer. Start the backend and the site in two terminals, then open
+`http://localhost:3000`:
+
+```bash
+uvicorn backend.main:app --no-access-log
+```
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+The site sends `/api` requests to `http://127.0.0.1:8000`. Set `BACKEND_URL`
+to use a backend elsewhere.
+
 ### 🔌 HTTP API
 
-A FastAPI backend for the upcoming web frontend. Interactive docs are at
+The FastAPI backend behind the website. Interactive docs are at
 `http://localhost:8000/api/docs`.
 
 ```bash
@@ -204,7 +223,9 @@ The image runs as an unprivileged user and ships a healthcheck on Streamlit's
 pytest
 ```
 
-**158 tests**, with no external network or API keys, covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, LLM calls per trip, caching, semantic memory, saved trips, the HTTP API, resuming cut-off runs, and PDF export. Every push runs them via **GitHub Actions**.
+**158 backend tests**, with no external network or API keys, covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, LLM calls per trip, caching, semantic memory, saved trips, the HTTP API, resuming cut-off runs, and PDF export. Every push runs them via **GitHub Actions**.
+
+The website has 11 tests of its own (`npm test` in `web/`) covering live progress, reconnecting, review and error states.
 
 Storage tests run on SQLite by default. To run them on Postgres too, as CI does, set `TEST_DATABASE_URL`; each test uses its own temporary schema. On Neon, use the direct connection string for this, not the pooled one.
 
@@ -223,6 +244,7 @@ ai-travel-company/
 ├── backend/         # FastAPI: live progress stream, resumable runs, saved trips
 ├── config/          # LLM (+ fallback), database, settings, paths (DATA_DIR), metrics, logging
 ├── tests/           # 158 pytest tests
+├── web/             # Next.js website (own tests alongside the code)
 ├── frontend.py      # Streamlit app
 ├── Dockerfile · .github/workflows/ci.yml
 ```

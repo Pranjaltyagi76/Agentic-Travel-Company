@@ -1,0 +1,40 @@
+.button {
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-5);
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.button[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.primary {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.primary:hover {
+  background: var(--action-hover);
+}
+
+.secondary {
+  border-color: var(--control-line);
+  background: transparent;
+}
+
+.secondary:hover {
+  border-color: var(--ink);
+}
+
+.stone {
+  background: var(--stone);
+  color: var(--on-stone);
+}
+
+.stone:hover {
+  background: #ffd454;
+}

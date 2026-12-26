@@ -65,6 +65,8 @@ def test_plan_revise_approve_save(client):
     seen = events[4]["id"]
     assert read_stream(client, run_id, after=seen)[0] == events[5:]
     assert read_stream(client, run_id, after=events[-1]["id"])[0] == []
+    replay = client.get(f"/api/runs/{run_id}/stream?after={seen}")
+    assert replay.text.startswith(f"id: {seen + 1}\n")
 
     run = client.get(f"/api/runs/{run_id}").json()
     assert run["plan"]["extracted_requirements"]["destination"] == "Goa"

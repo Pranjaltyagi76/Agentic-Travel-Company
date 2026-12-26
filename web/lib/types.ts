@@ -1,0 +1,94 @@
+// What the API returns (see backend/main.py and PLAN_KEYS in
+// backend/run_service.py). Agents fill the plan in one part at a time, and
+// search results can be incomplete, so treat every part as optional.
+
+export type RunStatus = "running" | "awaiting_review" | "approved" | "failed";
+
+export type Requirements = {
+  destination?: string;
+  origin?: string;
+  depart_date?: string;
+  days?: number;
+  budget?: number;
+  travelers?: number;
+  food_preference?: string;
+  interests?: string[];
+};
+
+export type Budget = {
+  user_budget?: number;
+  estimated_trip_cost?: number;
+  flight_cost?: number;
+  hotel_cost?: number;
+  food_cost?: number;
+  transport_cost?: number;
+  activities_cost?: number;
+  budget_reason?: string;
+  optimization_suggestions?: string[];
+};
+
+export type Flight = {
+  airline: string;
+  departure: string;
+  arrival: string;
+  estimated_price: number;
+};
+
+export type Hotel = {
+  hotel_name: string;
+  location: string;
+  price_per_night: number;
+  rating: number;
+};
+
+export type Visa = {
+  visa_required?: boolean;
+  visa_type?: string;
+  processing_days?: number;
+  remarks?: string;
+};
+
+export type Weather = {
+  temperature?: string;
+  condition?: string;
+  travel_advice?: string;
+};
+
+export type Day = {
+  day: number;
+  breakfast?: string;
+  morning_activity?: string;
+  lunch?: string;
+  afternoon_activity?: string;
+  dinner?: string;
+  places?: string[];
+};
+
+export type Plan = {
+  extracted_requirements?: Requirements;
+  budget_report?: Budget;
+  flight_options?: Flight[];
+  flight_verified?: boolean;
+  hotel_options?: Hotel[];
+  hotel_verified?: boolean;
+  visa_report?: Visa;
+  weather_report?: Weather;
+  itinerary?: Day[];
+  critic_report?: { weaknesses?: string[]; recommendations?: string[] };
+  revision_count?: number;
+};
+
+export type Run = {
+  run_id: string;
+  query: string;
+  status: RunStatus;
+  error: string;
+  revisions_left: number;
+  plan: Plan;
+};
+
+export type AgentEvent = {
+  agent: string;
+  status: "started" | "completed";
+  data?: Plan;
+};
