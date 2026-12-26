@@ -11,7 +11,8 @@ from tools.validation import (
 )
 
 from tools.base_tool import (
-    BaseTool
+    BaseTool,
+    normalize
 )
 
 import time
@@ -24,6 +25,18 @@ from tools.tool_response import (
 class ItineraryTool(
     BaseTool
 ):
+
+    cache_ttl = 24 * 3600
+
+    def cache_params(self, requirements=None, **kwargs):
+        requirements = requirements or {}
+        return {
+            "destination": normalize(requirements.get("destination")),
+            "days": requirements.get("days"),
+            "interests": sorted(
+                normalize(i) for i in requirements.get("interests") or []
+            ),
+        }
 
     def run(
 

@@ -12,7 +12,7 @@ Usage:
 from pydantic import BaseModel, field_validator, ConfigDict
 
 
-def _coerce_price(value):
+def coerce_price(value):
     """Turn '₹1,234', '$99', 1234.5, '' -> int (0 if unparseable)."""
     if value is None:
         return 0
@@ -44,7 +44,7 @@ class FlightOption(BaseModel):
     @field_validator("estimated_price", mode="before")
     @classmethod
     def _price(cls, v):
-        return _coerce_price(v)
+        return coerce_price(v)
 
     @field_validator("airline", "departure", "arrival", mode="before")
     @classmethod
@@ -64,7 +64,7 @@ class HotelOption(BaseModel):
     @field_validator("price_per_night", mode="before")
     @classmethod
     def _price(cls, v):
-        return _coerce_price(v)
+        return coerce_price(v)
 
     @field_validator("rating", mode="before")
     @classmethod
@@ -73,7 +73,15 @@ class HotelOption(BaseModel):
             r = float(v)
         except (TypeError, ValueError):
             return 0.0
-        return max(0.0, min(5.0, r))
+        # Sites rate out of 5, 10 or 100, and models sometimes return a
+        # fraction. Bring them all to a 0-5 scale.
+        if 0 < r <= 1:
+            r *= 5
+        elif 5 < r <= 10:
+            r /= 2
+        elif 10 < r <= 100:
+            r /= 20
+        return round(max(0.0, min(5.0, r)), 2)
 
 
 class WeatherReport(BaseModel):

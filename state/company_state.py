@@ -71,7 +71,7 @@ class CompanyState(TypedDict):
     best_hotel: dict
 
     # Data-quality signals: True only when sourced from real inventory
-    # (Amadeus). Written by exactly one agent each, so no reducer needed.
+    # Written by exactly one agent each, so no reducer needed.
     flight_verified: bool
     flight_source: str
     hotel_verified: bool

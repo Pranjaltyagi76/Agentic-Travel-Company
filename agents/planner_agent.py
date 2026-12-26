@@ -2,7 +2,9 @@ from langchain_core.messages import AIMessage
 from config.llm import (
     llm
 )
-import json
+from config.json_parser import (
+    invoke_llm_json
+)
 from memory.activity_logger import (
     log_activity
 )
@@ -280,18 +282,10 @@ Rules
 
     try:
 
-        response = llm.invoke(
-            prompt
-        )
+        requirements = invoke_llm_json(llm, prompt)
 
-        content = (
-            response.content
-            .strip()
-        )
-
-        requirements = json.loads(
-            content
-        )
+        if not isinstance(requirements, dict):
+            raise ValueError("no usable JSON from the model")
         required_keys = [
 
             "destination",

@@ -24,7 +24,11 @@ class _AlwaysBad:
 
 
 class _Raises:
+    def __init__(self):
+        self.calls = 0
+
     def invoke(self, prompt):
+        self.calls += 1
         raise RuntimeError("llm down")
 
 
@@ -38,8 +42,11 @@ def test_returns_none_when_all_attempts_fail():
     assert invoke_llm_json(_AlwaysBad(), "p", retries=1) is None
 
 
-def test_swallows_exceptions():
-    assert invoke_llm_json(_Raises(), "p", retries=1) is None
+def test_exceptions_are_swallowed_but_not_reprompted():
+    # The client has already retried and fallen back by the time it raises.
+    llm = _Raises()
+    assert invoke_llm_json(llm, "p", retries=1) is None
+    assert llm.calls == 1
 
 
 def test_no_retry_when_first_is_valid():

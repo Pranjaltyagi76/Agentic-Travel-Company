@@ -1,6 +1,6 @@
 """LLM usage tracker."""
 
-from config.metrics import UsageTracker, INPUT_USD_PER_1M, OUTPUT_USD_PER_1M
+from config.metrics import DEFAULT_PRICE, PRICES_USD_PER_1M, UsageTracker
 
 
 class _Gen:
@@ -37,11 +37,13 @@ def test_falls_back_to_usage_metadata():
 
 
 def test_cost_estimate():
-    t = UsageTracker()
-    t.on_llm_end(_Result(llm_output={"token_usage": {
-        "prompt_tokens": 1_000_000, "completion_tokens": 1_000_000}}))
-    expected = round(INPUT_USD_PER_1M + OUTPUT_USD_PER_1M, 6)
-    assert t.snapshot()["estimated_cost_usd"] == expected
+    million = {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000}
+    prices = {**PRICES_USD_PER_1M, "some/unknown-model": DEFAULT_PRICE}
+    for model, price in prices.items():
+        t = UsageTracker()
+        t.on_llm_end(_Result(llm_output={
+            "token_usage": million, "model_name": model}))
+        assert t.snapshot()["estimated_cost_usd"] == round(sum(price), 6)
 
 
 def test_reset():

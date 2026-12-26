@@ -1,32 +1,27 @@
 """Flight/hotel tool contract: success + verified reflect data quality."""
 
+import json
+
+import pytest
+
 import tools.flight_tool as ft
 import tools.hotel_tool as ht
+from tools.tavily_tools import search_context
 from tools.tool_response import ToolResponse
 
-
-class _Amadeus:
-    """Configured client returning real-shaped data."""
-    configured = True
-
-    def search_flights(self, **k):
-        return [{"destination": k["destination"], "airline": "IndiGo",
-                 "departure": "08:00", "arrival": "10:30",
-                 "estimated_price": 6500}]
-
-    def search_hotels(self, **k):
-        return [{"hotel_name": "Taj", "location": "GOI",
-                 "price_per_night": 4000, "rating": 4.5}]
+REQUIREMENTS = {"destination": "Goa", "origin": "Mumbai", "days": 3}
 
 
-class _Off:
-    configured = False
+class _FakeLLM:
+    """Replies with the given payload and records the prompts it was sent."""
 
-    def search_flights(self, **k):
-        return []
+    def __init__(self, payload):
+        self.payload = payload
+        self.prompts = []
 
-    def search_hotels(self, **k):
-        return []
+    def invoke(self, prompt):
+        self.prompts.append(prompt)
+        return type("R", (), {"content": json.dumps(self.payload)})()
 
 
 class _BadLLM:
@@ -34,28 +29,87 @@ class _BadLLM:
         raise RuntimeError("llm down")
 
 
-def test_amadeus_source_is_verified(monkeypatch):
-    monkeypatch.setattr(ft, "amadeus_client", _Amadeus())
-    monkeypatch.setattr(ht, "amadeus_client", _Amadeus())
-    fr = ft.FlightTool().run({"destination": "Goa", "travelers": 1, "days": 3})
-    hr = ht.HotelTool().run({"destination": "Goa", "travelers": 1, "days": 3})
-    assert fr.source == "Amadeus" and fr.success and fr.metadata["verified"] is True
-    assert hr.source == "Amadeus" and hr.success and hr.metadata["verified"] is True
+def _stub_search(monkeypatch, success=True):
+    queries = []
+
+    def run(self, query, **k):
+        queries.append(query)
+        return ToolResponse(
+            success=success, tool_name="Tavily", source="stub",
+            data={"results": [{"title": "T", "content": "C"}]} if success else None,
+        )
+
+    monkeypatch.setattr("tools.tavily_tools.TavilyTool.run", run)
+    return queries
+
+
+@pytest.fixture
+def fake_llms(monkeypatch):
+    flights = _FakeLLM({"flights": [
+        {"airline": "IndiGo", "departure": "08:00", "arrival": "10:30",
+         "estimated_price": "₹6,500"},
+        {"airline": "No Price Air", "estimated_price": 0},
+    ]})
+    hotels = _FakeLLM({"hotels": [
+        {"hotel_name": "Pricey", "price_per_night": 9000, "rating": 4.8},
+        {"hotel_name": "Cheap", "price_per_night": 2000, "rating": 4.0},
+    ]})
+    monkeypatch.setattr(ft, "llm", flights)
+    monkeypatch.setattr(ht, "llm", hotels)
+    return flights, hotels
+
+
+def test_search_results_are_extracted_but_never_claimed_as_verified(
+    monkeypatch, fake_llms
+):
+    _stub_search(monkeypatch)
+    fr = ft.FlightTool().run(REQUIREMENTS)
+    hr = ht.HotelTool().run(REQUIREMENTS)
+
+    assert fr.success and fr.source == "Tavily + LLM"
+    assert hr.success and hr.source == "Tavily + LLM"
+    assert fr.metadata["verified"] is False
+    assert hr.metadata["verified"] is False
+
+    # The unpriced flight is dropped; hotels come back cheapest first.
+    assert [f["estimated_price"] for f in fr.data] == [6500]
+    assert fr.data[0]["destination"] == "Goa"
+    assert [h["hotel_name"] for h in hr.data] == ["Cheap", "Pricey"]
+    assert hr.data[0]["location"] == "Goa"
+
+
+def test_origin_and_hotel_preference_reach_the_search(monkeypatch, fake_llms):
+    queries = _stub_search(monkeypatch)
+    ft.FlightTool().run(REQUIREMENTS)
+    ht.HotelTool().run({**REQUIREMENTS, "hotel_preference": "luxury"})
+    assert "Mumbai" in queries[0]
+    assert "luxury" in queries[1]
+
+
+def test_llm_estimate_is_used_when_search_is_down(monkeypatch, fake_llms):
+    _stub_search(monkeypatch, success=False)
+    assert ft.FlightTool().run(REQUIREMENTS).source == "LLM"
+    assert ht.HotelTool().run(REQUIREMENTS).source == "LLM"
 
 
 def test_total_failure_returns_success_false(monkeypatch):
-    monkeypatch.setattr(ft, "amadeus_client", _Off())
-    monkeypatch.setattr(ht, "amadeus_client", _Off())
-    monkeypatch.setattr(
-        "tools.tavily_tools.TavilyTool.run",
-        lambda self, **k: ToolResponse(success=False, tool_name="Tavily",
-                                       source="stub", data=None),
-    )
+    _stub_search(monkeypatch, success=False)
     monkeypatch.setattr(ft, "llm", _BadLLM())
     monkeypatch.setattr(ht, "llm", _BadLLM())
 
-    fr = ft.FlightTool().run({"destination": "Goa", "travelers": 1, "days": 3})
-    hr = ht.HotelTool().run({"destination": "Goa", "travelers": 1, "days": 3})
+    fr = ft.FlightTool().run(REQUIREMENTS)
+    hr = ht.HotelTool().run(REQUIREMENTS)
     # Genuine failure: success False, unverified, but placeholder data present.
     assert fr.success is False and fr.metadata["verified"] is False and fr.data
     assert hr.success is False and hr.metadata["verified"] is False and hr.data
+
+
+def test_search_context_keeps_only_trimmed_text():
+    data = {"query": "q", "results": [
+        {"title": "A", "content": "x" * 5000, "score": 0.9, "id": "secret-id"},
+        {"title": "B", "content": None},
+    ]}
+    out = search_context(data, max_chars=100)
+    assert out.count("x") == 100
+    assert "B" in out and "secret-id" not in out
+    assert search_context(None) == ""

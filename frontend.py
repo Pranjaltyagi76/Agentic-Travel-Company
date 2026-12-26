@@ -34,7 +34,7 @@ def data_confidence_badge(verified, source):
     """Render a Verified/Estimated badge for flight & hotel data quality."""
     if verified:
         st.success(
-            "✅ **Verified** — live inventory (Amadeus)",
+            "✅ **Verified** — live inventory",
             icon="✅"
         )
     else:
@@ -489,7 +489,7 @@ with st.sidebar:
     account_id = st.session_state.account_id
 
     st.markdown("<div class='sidebar-title'>Powered by</div>", unsafe_allow_html=True)
-    for tech in ["🔗 LangGraph", "🧠 Groq · LLaMA 3.3 70B", "🗄️ SQLite", "🔍 Tavily Search", "✈️ Amadeus"]:
+    for tech in ["🔗 LangGraph", "🧠 Groq · GPT-OSS 120B", "🗄️ SQLite", "🔍 Tavily Search"]:
         st.markdown(f"<div class='sidebar-chip'>{tech}</div>", unsafe_allow_html=True)
 
     st.markdown("<div class='sidebar-title'>Agent Pipeline</div>", unsafe_allow_html=True)

@@ -2,7 +2,7 @@
 
 Repeated identical tool calls — e.g. the same destination searched again, or a
 revision that doesn't change flight parameters — are served from cache instead
-of re-hitting Amadeus/Tavily/the LLM. Only successful results are cached.
+of re-hitting Tavily/the LLM. Only successful results are cached.
 
 Disable or tune via CACHE_TTL_SECONDS. A value <= 0 disables caching entirely:
 nothing is stored and nothing is served. (It used to mean "never expire", which

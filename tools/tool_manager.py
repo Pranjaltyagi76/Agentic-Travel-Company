@@ -1,10 +1,11 @@
+import os
 from dataclasses import asdict
 
 from tools.cache import cache, make_key, cache_ttl_seconds
 from tools.tool_response import ToolResponse
 
 # Bump when a tool's output format changes so stale cache entries are ignored.
-_CACHE_VERSION = "2"
+_CACHE_VERSION = "3"
 
 
 class ToolManager:
@@ -52,13 +53,21 @@ class ToolManager:
             )
 
         ttl = cache_ttl_seconds()
+
+        # Tools may keep results longer than the default (visa rules outlive
+        # the weather), unless CACHE_TTL_SECONDS was set explicitly.
+        if ttl > 0 and not os.getenv("CACHE_TTL_SECONDS"):
+            ttl = getattr(tool, "cache_ttl", None) or ttl
+
         key = None
 
         # Serve a fresh, previously-successful result from cache. The version
         # tag invalidates old entries when the tool output format changes
         # (e.g. the INR currency-conversion fix).
         if ttl > 0:
-            key = make_key(tool_name, {"_v": _CACHE_VERSION, **kwargs})
+            cache_params = getattr(tool, "cache_params", None)
+            params = cache_params(**kwargs) if cache_params else kwargs
+            key = make_key(tool_name, {"_v": _CACHE_VERSION, **params})
             hit = cache.get(key)
             if hit is not None:
                 return ToolResponse(**hit)

@@ -47,7 +47,7 @@ def test_revision_agent_updates_and_reruns(monkeypatch):
     monkeypatch.setattr(ra, "flight_agent",
                         lambda s: {"flight_options": [{"airline": "X", "estimated_price": 5000}],
                                    "best_flight": {}, "flight_verified": True,
-                                   "flight_source": "Amadeus"})
+                                   "flight_source": "Live API"})
     monkeypatch.setattr(ra, "hotel_agent",
                         lambda s: {"hotel_options": [{"hotel_name": "H"}],
                                    "best_hotel": {}, "hotel_verified": False,

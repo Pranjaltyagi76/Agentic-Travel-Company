@@ -13,12 +13,12 @@ from config.llm import (
 
 from config.json_parser import (
 
-    parse_llm_json
+    invoke_llm_json
 
 )
 
 def llm_critic_review(
-
+    requirements,
     critic_report,
 
     budget_report,
@@ -66,6 +66,18 @@ Schema
     ]
 }}
 
+Rules
+- "critic_score" is an integer from 0 to 100.
+- "critic_verdict" is one of APPROVED, WARNING or REJECTED.
+- Judge the plan against what the traveller asked for.
+- An empty field, or a budget of 0, means the traveller did not say. Never
+  lower the score or list a weakness for that.
+- Give at most three strengths, weaknesses and recommendations.
+
+Traveller Requirements
+
+{requirements}
+
 Audit Report
 
 {critic_report}
@@ -91,32 +103,14 @@ Weather Report
 {weather_report}
 """
 
-    try:
-
-        response = llm.invoke(
-
-            prompt
-
-        )
-
-        content = response.content.strip()
-
-        result = parse_llm_json(
-
-            content
-
-        ) 
-        if result is None:
-
-            return None
-
-        return result
-
-    except Exception:
-
-        return {}
+    return invoke_llm_json(llm, prompt)
 
 def critic_agent(state):
+
+    requirements = state.get(
+        "extracted_requirements",
+        {}
+    )
 
     budget_report = state.get(
         "budget_report",
@@ -384,6 +378,8 @@ def critic_agent(state):
     }
     llm_review = llm_critic_review(
 
+        requirements,
+
         critic_report,
 
         budget_report,
@@ -398,11 +394,11 @@ def critic_agent(state):
 
     )
 
-    # The LLM review is advisory: parse_llm_json returns None when the model
+    # The LLM review is advisory: invoke_llm_json returns None when the model
     # replies with empty or malformed JSON (most likely under rate limiting).
     # Fall back to an empty dict so every .get() below keeps its rule-based
     # default instead of crashing the node. Mirrors the supervisor's guard.
-    if llm_review is None:
+    if not isinstance(llm_review, dict):
 
         llm_review = {}
 

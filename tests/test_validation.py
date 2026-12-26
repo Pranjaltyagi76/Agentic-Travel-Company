@@ -23,7 +23,7 @@ def test_flights_coerce_price_and_drop_invalid():
     assert out[1]["estimated_price"] == 120
 
 
-def test_hotels_rating_clamped_and_zero_price_dropped():
+def test_hotels_rating_rescaled_and_zero_price_dropped():
     raw = [
         {"hotel_name": "Taj", "price_per_night": "4,000", "rating": "6"},
         {"hotel_name": "X", "price_per_night": 0},
@@ -31,7 +31,7 @@ def test_hotels_rating_clamped_and_zero_price_dropped():
     ]
     out = validate_hotels(raw)
     assert len(out) == 2
-    assert out[0]["rating"] == 5.0
+    assert out[0]["rating"] == 3.0  # "6" can only be out of 10
     assert out[0]["price_per_night"] == 4000
 
 
@@ -79,3 +79,11 @@ def test_itinerary_coerces_day_and_cleans_places():
     )
     assert len(out) == 1
     assert out[0]["day"] == 1 and out[0]["places"] == ["Baga", "Fort"]
+
+
+def test_hotel_ratings_are_normalised_to_five():
+    raw = {4.5: 4.5, 8.7: 4.35, 87: 4.35, 0.87: 4.35, 0: 0.0, "n/a": 0.0, 500: 5.0}
+    for given, expected in raw.items():
+        row = validate_hotels(
+            [{"hotel_name": "H", "price_per_night": 1, "rating": given}])[0]
+        assert row["rating"] == expected, given

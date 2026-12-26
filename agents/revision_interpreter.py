@@ -1,7 +1,7 @@
 import re
 
 from config.llm import (
-    llm
+    llm_light as llm
 )
 
 from config.json_parser import (

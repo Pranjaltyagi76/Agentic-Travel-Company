@@ -135,3 +135,57 @@ def test_ttl_zero_disables_cache(monkeypatch):
     tm.execute("x")
     tm.execute("x")
     assert calls["n"] == 2              # caching disabled
+
+
+def test_only_inputs_that_change_the_result_are_in_the_key(monkeypatch):
+    _isolate_cache(monkeypatch)
+    calls = []
+
+    class PickyTool:
+        def cache_params(self, requirements=None, **k):
+            return {"destination": requirements["destination"]}
+
+        def run(self, **k):
+            calls.append(k)
+            return ToolResponse(success=True, tool_name="X", source="s", data={})
+
+    tm = ToolManager()
+    tm.register("x", PickyTool())
+    tm.execute("x", requirements={"destination": "Goa", "budget": 1})
+    tm.execute("x", requirements={"destination": "Goa", "budget": 2})
+    assert len(calls) == 1
+    tm.execute("x", requirements={"destination": "Bali", "budget": 2})
+    assert len(calls) == 2
+
+
+def test_real_tools_key_on_what_they_use():
+    def key(name, **req):
+        return tmmod.tool_manager.tools[name].cache_params(requirements=req)
+
+    # Case and unrelated fields don't matter...
+    assert key("visa", destination="Goa", budget=1) == key("visa", destination=" goa ")
+    # ...but everything that shapes the answer does.
+    assert key("flight", destination="Goa", origin="Mumbai") != key("flight", destination="Goa")
+    assert key("hotel", destination="Goa", hotel_preference="luxury") != key("hotel", destination="Goa")
+    assert key("itinerary", destination="Goa", days=3) != key("itinerary", destination="Goa", days=4)
+
+
+def test_tool_ttl_applies_unless_configured_explicitly(monkeypatch):
+    _isolate_cache(monkeypatch, ttl=60)
+    ttls = []
+    monkeypatch.setattr(tmmod.cache, "set", lambda k, v, ttl: ttls.append(ttl))
+
+    class SlowChangingTool:
+        cache_ttl = 999
+
+        def run(self, **k):
+            return ToolResponse(success=True, tool_name="X", source="s", data={})
+
+    tm = ToolManager()
+    tm.register("x", SlowChangingTool())
+
+    monkeypatch.delenv("CACHE_TTL_SECONDS", raising=False)
+    tm.execute("x")
+    monkeypatch.setenv("CACHE_TTL_SECONDS", "60")
+    tm.execute("x")
+    assert ttls == [999, 60]

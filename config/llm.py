@@ -1,51 +1,59 @@
-from dotenv import load_dotenv
+"""Shared LLM clients (Groq).
+
+Two models, because Groq's free tier limits requests and tokens PER MODEL.
+Splitting the work across both roughly doubles what one key can serve:
+
+- `llm`        reasoning work: planning, budgeting, itinerary, critique.
+- `llm_light`  extraction work: turning search results into structured JSON.
+
+Each falls back to the other if it still fails after its own retries, so a
+rate limit or outage on one model doesn't take a run down.
+"""
 
 import os
 
-from langchain_groq import (
-    ChatGroq
-)
+from dotenv import load_dotenv
+from langchain_groq import ChatGroq
 
-from config.metrics import (
-    usage_tracker
-)
+from config.metrics import usage_tracker
 
 load_dotenv()
 
 
-# Primary model. max_retries lets the Groq SDK retry rate-limit (429) and
-# transient errors with exponential backoff before we ever see a failure.
-PRIMARY_MODEL = os.getenv(
-    "GROQ_MODEL",
-    "llama-3.3-70b-versatile"
-)
+MAIN_MODEL = os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"
+LIGHT_MODEL = os.getenv("GROQ_LIGHT_MODEL") or "openai/gpt-oss-20b"
 
-# Smaller/cheaper model tried only if the primary fails after its retries.
-FALLBACK_MODEL = os.getenv(
-    "GROQ_FALLBACK_MODEL",
-    "llama-3.1-8b-instant"
-)
-
-_MAX_RETRIES = 3
+# The Groq SDK waits out short rate limits (429) between these retries.
+_MAX_RETRIES = 2
+_TIMEOUT_SECONDS = 60
 
 
 def _make(model):
+
+    options = {}
+
+    # gpt-oss models "think" before answering and bill for it. Low effort is
+    # plenty for these prompts. Other models reject the parameter.
+    if model.startswith("openai/gpt-oss"):
+        options["reasoning_effort"] = "low"
+
     return ChatGroq(
         model=model,
         temperature=0,
         max_retries=_MAX_RETRIES,
+        timeout=_TIMEOUT_SECONDS,
         groq_api_key=os.getenv("GROQ_API_KEY"),
+        # Every prompt in this app asks for a JSON object, so have Groq
+        # enforce it instead of spending a second call on malformed replies.
+        model_kwargs={"response_format": {"type": "json_object"}},
         # Count every call/token centrally (thread-safe across parallel agents).
         callbacks=[usage_tracker],
+        **options,
     )
 
 
-_primary = _make(PRIMARY_MODEL)
-_fallback = _make(FALLBACK_MODEL)
+_main = _make(MAIN_MODEL)
+_light = _make(LIGHT_MODEL)
 
-# If the primary model still fails after its own retries (e.g. sustained rate
-# limiting or an outage), transparently fall back to the smaller model. The
-# result is a Runnable, so llm.invoke(...) keeps working everywhere.
-llm = _primary.with_fallbacks(
-    [_fallback]
-)
+llm = _main.with_fallbacks([_light])
+llm_light = _light.with_fallbacks([_main])

@@ -135,9 +135,8 @@ def flight_agent(
 
     )
 
-    # Honest data-quality signal from the tool: verified=True only for real
-    # inventory (Amadeus). LLM/Tavily estimates and the placeholder fallback
-    # are unverified.
+    # Honest data-quality signal from the tool: verified=True only for live
+    # inventory. Search/LLM estimates and the placeholder are unverified.
     flight_verified = bool(
         response.success
         and response.metadata.get("verified", False)

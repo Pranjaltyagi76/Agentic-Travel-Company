@@ -1,6 +1,10 @@
 import json
 import re
 
+from config.logging_config import get_logger
+
+logger = get_logger(__name__)
+
 
 def parse_llm_json(content):
 
@@ -43,6 +47,10 @@ def invoke_llm_json(llm, prompt, retries=1):
     On the first failure it appends a stern "JSON only" reminder and retries.
     `llm` is passed in (not imported) so callers keep their own patchable
     module-level llm reference. Returns the parsed object or None.
+
+    Only malformed output is re-prompted. An exception means the client has
+    already used up its own retries and its fallback model, so calling again
+    would just burn quota.
     """
     reminder = (
         "\n\nIMPORTANT: Your previous reply was not valid JSON. "
@@ -58,7 +66,8 @@ def invoke_llm_json(llm, prompt, retries=1):
             parsed = parse_llm_json(response.content)
             if parsed is not None:
                 return parsed
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("LLM call failed: %s", exc)
+            return None
 
     return None

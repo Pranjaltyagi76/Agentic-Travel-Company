@@ -1,15 +1,6 @@
 from memory.activity_logger import (
     log_activity
 )
-from config.llm import (
-    llm
-)
-
-from config.json_parser import (
-
-    parse_llm_json
-
-)
 from memory.message_board import (
     send_agent_message
 )
@@ -17,97 +8,12 @@ from memory.message_board import (
 from memory.stream_events import (
     create_event
 )
-def llm_supervisor_review(
-
-    requirements,
-
-    budget_report,
-
-    flight_options,
-
-    hotel_options,
-
-    visa_report,
-
-    weather_report
-
-):
-
-    prompt = f"""
-You are the CEO of an AI Travel Company.
-
-Review all agent outputs.
-
-Return ONLY valid JSON.
-
-Schema
-
-{{
-    "approval": true,
-    "quality_score": 90,
-    "remarks":[
-        ""
-    ],
-    "corrective_actions":[
-        {{
-            "agent":"",
-            "issue":"",
-            "action":""
-        }}
-    ]
-}}
-
-Requirements
-
-{requirements}
-
-Budget Report
-
-{budget_report}
-
-Flight Options
-
-{flight_options}
-
-Hotel Options
-
-{hotel_options}
-
-Visa Report
-
-{visa_report}
-
-Weather Report
-
-{weather_report}
-"""
-
-    try:
-
-        response = llm.invoke(
-
-            prompt
-
-        )
-
-        content = response.content.strip()
-
-        result = parse_llm_json(
-
-            content
-
-        )
-        if result is None:
-
-            return None
-
-        return result
-
-    except Exception:
-
-        return {}
-
 def supervisor_agent(state):
+    """Check that every department delivered and the budget holds.
+
+    Deliberately rule-based. The critic runs next on the same data and gives
+    the LLM's opinion; asking for it here too doubled the cost for one answer.
+    """
 
     requirements = state.get(
         "extracted_requirements",
@@ -270,10 +176,8 @@ def supervisor_agent(state):
         budget_report.get(
             "budget_status"
         )
-
-        !=
-
-        "Within Budget"
+        ==
+        "Over Budget"
 
     ):
 
@@ -299,24 +203,6 @@ def supervisor_agent(state):
                 "Reduce travel cost"
             }
         )
-    llm_review = llm_supervisor_review(
-
-        requirements,
-
-        budget_report,
-
-        flight_options,
-
-        hotel_options,
-
-        visa_report,
-
-        weather_report
-
-    )
-    if llm_review is None:
-
-        llm_review = {}
 
 
     supervisor_report = {
@@ -353,45 +239,17 @@ def supervisor_agent(state):
         weather_review,
 
         "quality_score":
-        llm_review.get(
-
-            "quality_score",
-
-            quality_score
-
-        ),
+        quality_score,
 
         "approval":
 
-        approved
-
-        and
-
-        llm_review.get(
-
-            "approval",
-
-            True
-
-        ),
+        approved,
 
         "remarks":
-        llm_review.get(
-
-            "remarks",
-
-            reasons
-
-        ),
+        reasons,
        
         "corrective_actions":
-        llm_review.get(
-
-            "corrective_actions",
-
-            corrective_actions
-
-        )
+        corrective_actions
 
     }
     flight_name = "Not Available"
@@ -452,10 +310,10 @@ Weather:
 {weather_report.get('condition')}
 
 Trip Approved:
-{llm_review.get("approval", approved)}
+{approved}
 
 Quality Score:
-{llm_review.get("quality_score", quality_score)}/100
+{quality_score}/100
 
 """
 
@@ -489,17 +347,7 @@ Quality Score:
 
         "trip_approved":
 
-        approved
-
-        and
-
-        llm_review.get(
-
-            "approval",
-
-            True
-
-        ),
+        approved,
 
         "final_plan":
         final_plan,
@@ -528,11 +376,5 @@ Quality Score:
 
         "corrective_actions":
 
-        llm_review.get(
-
-            "corrective_actions",
-
-            corrective_actions
-
-        ),
+        corrective_actions,
     }

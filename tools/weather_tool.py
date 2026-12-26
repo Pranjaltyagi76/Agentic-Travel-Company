@@ -3,7 +3,7 @@ from config.settings import (
     OPENWEATHER_API_KEY
 )
 from config.llm import (
-    llm
+    llm_light as llm
 )
 import time
 from config.json_parser import (
@@ -13,7 +13,8 @@ from tools.validation import (
     validate_weather
 )
 from tools.base_tool import (
-    BaseTool
+    BaseTool,
+    normalize
 )
 from tools.tool_response import (
     ToolResponse
@@ -21,6 +22,9 @@ from tools.tool_response import (
 class WeatherTool(
     BaseTool
 ):
+
+    def cache_params(self, destination=None, **kwargs):
+        return {"destination": normalize(destination)}
     def run(
         self,
         destination,

@@ -1,7 +1,7 @@
-import json
 
 from tools.base_tool import (
-    BaseTool
+    BaseTool,
+    normalize
 )
 import time
 from tools.tool_response import (
@@ -9,11 +9,12 @@ from tools.tool_response import (
 )
 
 from tools.tavily_tools import (
-    TavilyTool
+    TavilyTool,
+    search_context
 )
 
 from config.llm import (
-    llm
+    llm_light as llm
 )
 
 from config.json_parser import (
@@ -28,6 +29,14 @@ from tools.validation import (
 class VisaTool(
     BaseTool
 ):
+
+    # Visa rules depend only on the destination and change rarely.
+    cache_ttl = 7 * 24 * 3600
+
+    def cache_params(self, requirements=None, **kwargs):
+        return {
+            "destination": normalize((requirements or {}).get("destination"))
+        }
 
     def run(
 
@@ -77,7 +86,15 @@ class VisaTool(
         prompt = f"""
 You are a travel visa expert.
 
-Summarize the search results.
+Summarize the search results for a tourist who is an Indian citizen
+travelling from India to the destination.
+
+If the destination is inside India, no visa is needed: set "visa_required" to
+false, "processing_days" to 0 and "visa_type" to "Not required".
+
+Destination
+
+{destination}
 
 Return ONLY valid JSON.
 
@@ -93,7 +110,7 @@ Schema
 
 Search Results
 
-{json.dumps(search.data)}
+{search_context(search.data)}
 """
 
         visa = validate_visa(

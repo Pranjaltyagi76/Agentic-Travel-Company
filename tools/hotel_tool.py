@@ -1,595 +1,138 @@
-from config.llm import (
-    llm
-)
-
-from config.json_parser import (
-    parse_llm_json
-)
-
-from tools.base_tool import (
-    BaseTool
-)
-
 import time
 
-from tools.tool_response import (
-    ToolResponse
-)
+from config.json_parser import invoke_llm_json
+from config.llm import llm_light as llm
+from tools.base_tool import BaseTool, normalize
+from tools.tavily_tools import TavilyTool, search_context
+from tools.tool_response import ToolResponse
+from tools.validation import validate_hotels
 
-from tools.tavily_tools import (
-    TavilyTool
-)
-from tools.amadeus_client import (
-    amadeus_client
-)
-from tools.validation import (
-    validate_hotels
-)
-
-
-class HotelTool(
-    BaseTool
-):
-
-    def run(
-
-        self,
-
-        requirements,
-
-        **kwargs
-
-    ):
-
-        start = time.perf_counter()
-
-        destination = requirements.get(
-
-            "destination",
-
-            ""
-
-        )
-
-        # ── Primary source: real hotel data from Amadeus ──────────────────
-        if amadeus_client.configured:
-
-            try:
-
-                hotels = validate_hotels(
-                    amadeus_client.search_hotels(
-                        destination=destination,
-                        nights=requirements.get("days", 3),
-                        adults=requirements.get("travelers", 1),
-                        checkin_date=requirements.get("depart_date") or None,
-                        limit=3
-                    )
-                )
-
-                if hotels:
-
-                    return ToolResponse(
-                        success=True,
-                        tool_name="Hotel Tool",
-                        source="Amadeus",
-                        data=hotels,
-                        execution_time=(
-                            time.perf_counter() - start
-                        ),
-                        metadata={"verified": True}
-                    )
-
-            except Exception:
-
-                pass
-
-        hotel_prices = {
-
-            "Paris": 14000,
-
-            "London": 16000,
-
-            "New York": 18000,
-
-            "Dubai": 12000,
-
-            "Singapore": 11000,
-
-            "Tokyo": 13000,
-
-            "Barcelona": 12000,
-
-            "Rome": 11000,
-
-            "Amsterdam": 13000,
-
-            "Bangkok": 6000,
-
-            "Bali": 5000,
-
-            "Goa": 4500,
-
-            "Delhi": 5000,
-
-            "Mumbai": 6000,
-
-            "Bangalore": 4000
-
+_SCHEMA = """{
+    "hotels":[
+        {
+            "hotel_name":"",
+            "location":"",
+            "price_per_night":0,
+            "rating":0.0
         }
+    ]
+}"""
 
-        default_price = hotel_prices.get(
+_DEFAULT_PREFERENCE = "mid range"
 
-            destination,
 
-            5000
-
-        )
-
-        query = (
-
-            f"best mid range hotels in {destination} with ratings and prices"
-
-        )
-
-        try:
-
-            search = TavilyTool().run(
-
-                query=query
-
-            )
-
-            if search.success:
-
-                prompt = f"""
+def _search_prompt(preference, destination, results):
+    return f"""
 You are an AI Hotel Search Expert.
-
-The user is travelling to
-
-{destination}
-
+The user is travelling to {destination} and prefers {preference} hotels.
 Using ONLY the search results below, extract the best three hotels.
 
 Rules
-
-- Hotels MUST be located in {destination}.
-- Ignore hotels from other cities.
+- Hotels MUST be located in {destination}. Ignore other cities.
 - Ignore advertisements.
-- Prices MUST be per night.
-- Prices MUST be in Indian Rupees (INR).
-- If prices are shown in another currency, estimate the INR equivalent.
-- Never return a hotel with price 0.
-- Never leave hotel_name, location, rating or price empty.
+- "price_per_night" is in Indian Rupees (INR), as a plain number.
+- Convert other currencies to an equivalent INR price.
+- If a hotel's price is not given, estimate a realistic one. Never return 0.
+- Copy "rating" exactly as the results give it, without converting it.
+  If none is given, estimate a realistic guest rating out of 5. Never return 0.
+- Never leave hotel_name or location empty.
 
 Return ONLY valid JSON.
 
 Schema
-
-{{
-    "hotels":[
-        {{
-            "hotel_name":"",
-            "location":"",
-            "price_per_night":0,
-            "rating":0.0
-        }}
-    ]
-}}
+{_SCHEMA}
 
 Search Results
-
-{search.data}
+{results}
 """
 
-                response = llm.invoke(
 
-                    prompt
-
-                )
-
-                result = parse_llm_json(
-
-                    response.content
-
-                )
-
-                if result is not None:
-
-                    hotels = result.get(
-
-                        "hotels",
-
-                        []
-
-                    )
-                    for hotel in hotels:
-
-                        if not hotel.get(
-
-                            "hotel_name"
-
-                        ):
-
-                            hotel["hotel_name"] = (
-
-                                f"{destination} Hotel"
-
-                            )
-
-                        hotel["location"] = destination
-
-                        price = hotel.get(
-
-                            "price_per_night",
-
-                            0
-
-                        )
-
-                        try:
-
-                            price = int(
-
-                                str(price)
-
-                                .replace(
-
-                                    ",",
-
-                                    ""
-
-                                )
-
-                                .replace(
-
-                                    "₹",
-
-                                    ""
-
-                                )
-
-                                .replace(
-
-                                    "$",
-
-                                    ""
-
-                                )
-
-                                .replace(
-
-                                    "€",
-
-                                    ""
-
-                                )
-
-                            )
-
-                        except:
-
-                            price = 0
-
-                        if price <= 0:
-
-                            price = default_price
-
-                        hotel["price_per_night"] = price
-
-                        rating = hotel.get(
-
-                            "rating",
-
-                            4.0
-
-                        )
-
-                        try:
-
-                            rating = float(
-
-                                rating
-
-                            )
-
-                        except:
-
-                            rating = 4.0
-
-                        hotel["rating"] = rating
-                    
-                    hotels = validate_hotels(
-                        sorted(
-
-                            hotels,
-
-                            key=lambda hotel:
-
-                            hotel.get(
-
-                                "price_per_night",
-
-                                999999
-
-                            )
-
-                        )
-                    )
-                    execution_time = (
-
-                        time.perf_counter()
-
-                        -
-
-                        start
-
-                    )
-
-                    if hotels:
-
-                        return ToolResponse(
-
-                            success=True,
-
-                            tool_name="Hotel Tool",
-
-                            source="Tavily + LLM",
-
-                            data=hotels,
-
-                            execution_time=execution_time,
-
-                            metadata={"verified": False}
-
-                        )
-
-        except Exception:
-
-            pass
-
-        try:
-
-            prompt = f"""
-You are an AI Hotel Search Engine.
-
-Find the best three hotels.
-
+def _estimate_prompt(preference, destination):
+    return f"""
+You are an AI Hotel Search Expert.
+Suggest three real {preference} hotels in {destination}.
+"price_per_night" is in Indian Rupees (INR), as a plain number, never 0.
+"rating" is out of 5.
 Return ONLY valid JSON.
 
 Schema
-
-{{
-    "hotels":[
-
-        {{
-            "hotel_name":"",
-            "location":"",
-            "price_per_night":0,
-            "rating":0.0
-        }}
-
-    ]
-}}
-
-Requirements
-
-{requirements}
+{_SCHEMA}
 """
 
-            response = llm.invoke(
 
-                prompt
+def _ask(prompt, destination):
+    result = invoke_llm_json(llm, prompt)
+    if not isinstance(result, dict):
+        return []
+    # Rows without a usable price are dropped by the validator.
+    hotels = [
+        {**hotel, "location": hotel["location"] or destination}
+        for hotel in validate_hotels(result.get("hotels", []))
+    ]
+    return sorted(hotels, key=lambda hotel: hotel["price_per_night"])
 
+
+class HotelTool(BaseTool):
+
+    cache_ttl = 24 * 3600
+
+    def cache_params(self, requirements=None, **kwargs):
+        requirements = requirements or {}
+        return {
+            "destination": normalize(requirements.get("destination")),
+            "preference": normalize(
+                requirements.get("hotel_preference") or _DEFAULT_PREFERENCE
+            ),
+        }
+
+    def run(self, requirements, **kwargs):
+
+        start = time.perf_counter()
+        destination = requirements.get("destination") or ""
+        preference = requirements.get("hotel_preference") or _DEFAULT_PREFERENCE
+
+        def respond(source, hotels, success=True, error=""):
+            return ToolResponse(
+                success=success,
+                tool_name="Hotel Tool",
+                source=source,
+                data=hotels,
+                error=error,
+                execution_time=time.perf_counter() - start,
+                # See FlightTool: no live inventory source, never verified.
+                metadata={"verified": False},
             )
 
-            result = parse_llm_json(
-
-                response.content
-
+        search = TavilyTool().run(
+            query=(
+                f"best {preference} hotels in {destination} "
+                "with ratings and prices"
             )
-
-            if result is not None:
-
-                hotels = result.get(
-
-                    "hotels",
-
-                    []
-
-                )
-                for hotel in hotels:
-
-                    if not hotel.get(
-
-                        "hotel_name"
-
-                    ):
-
-                        hotel["hotel_name"] = (
-
-                            f"{destination} Hotel"
-
-                        )
-
-                    hotel["location"] = destination
-
-                    price = hotel.get(
-
-                        "price_per_night",
-
-                        0
-
-                    )
-
-                    try:
-
-                        price = int(
-
-                            str(price)
-
-                            .replace(
-
-                                ",",
-
-                                ""
-
-                            )
-
-                            .replace(
-
-                                "₹",
-
-                                ""
-
-                            )
-
-                            .replace(
-
-                                "$",
-
-                                ""
-
-                            )
-
-                            .replace(
-
-                                "€",
-
-                                ""
-
-                            )
-
-                        )
-
-                    except:
-
-                        price = 0
-
-                    if price <= 0:
-
-                        price = default_price
-
-                    hotel["price_per_night"] = price
-
-                    rating = hotel.get(
-
-                        "rating",
-
-                        4.0
-
-                    )
-
-                    try:
-
-                        rating = float(
-
-                            rating
-
-                        )
-
-                    except:
-
-                        rating = 4.0
-
-                    hotel["rating"] = rating
-                
-                hotels = validate_hotels(
-                    sorted(
-
-                        hotels,
-
-                        key=lambda hotel:
-
-                        hotel.get(
-
-                            "price_per_night",
-
-                            999999
-
-                        )
-
-                    )
-                )
-                execution_time = (
-
-                    time.perf_counter()
-
-                    -
-
-                    start
-
-                )
-
-                if hotels:
-
-                    return ToolResponse(
-
-                        success=True,
-
-                        tool_name="Hotel Tool",
-
-                        source="LLM",
-
-                        data=hotels,
-
-                        execution_time=execution_time,
-
-                        metadata={"verified": False}
-
-                    )
-
-        except Exception:
-
-            pass
-
-        execution_time = (
-
-            time.perf_counter()
-
-            -
-
-            start
-
         )
 
-        # Reached only when every real/estimated source failed.
-        return ToolResponse(
+        if search.success:
+            hotels = _ask(
+                _search_prompt(
+                    preference, destination, search_context(search.data)
+                ),
+                destination,
+            )
+            if hotels:
+                return respond("Tavily + LLM", hotels)
 
+        hotels = _ask(_estimate_prompt(preference, destination), destination)
+        if hotels:
+            return respond("LLM", hotels)
 
+        # Every source failed; see FlightTool.
+        return respond(
+            "Dummy",
+            [{
+                "hotel_name": f"{destination} Grand Hotel",
+                "location": destination,
+                "price_per_night": 3500,
+                "rating": 4.5,
+            }],
             success=False,
-
-            tool_name="Hotel Tool",
-
-            source="Dummy",
-
-            error="No hotel data from Amadeus/Tavily/LLM; using placeholder",
-
-            metadata={"verified": False},
-
-            execution_time=execution_time,
-
-            data=[
-
-                {
-
-                    "hotel_name":
-
-                    f"{destination} Grand Hotel",
-
-                    "location":
-
-                    destination,
-
-                    "price_per_night":
-
-                    3500,
-
-                    "rating":
-
-                    4.5
-
-                }
-
-            ]
-
+            error="No hotel data from Tavily/LLM; using placeholder",
         )

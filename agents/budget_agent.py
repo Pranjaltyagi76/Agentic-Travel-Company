@@ -8,9 +8,11 @@ from config.llm import (
 )
 
 from config.json_parser import (
+    invoke_llm_json
+)
 
-    parse_llm_json
-
+from tools.validation import (
+    coerce_price
 )
 
 from memory.message_board import (
@@ -38,28 +40,34 @@ def estimate_trip_cost_rule(
 
     return estimated_cost
 
+DEFAULT_SUGGESTIONS = [
+    "Choose a cheaper hotel",
+    "Book economy flights"
+]
+
+
 def estimate_trip_cost_llm(
-
     requirements
-
 ):
+    """Estimate cost and, in the same call, ways to reduce it.
+
+    Returns a dict with a positive integer "estimated_trip_cost", or None.
+    """
 
     prompt = f"""
 You are an expert travel budget planner.
 
-Estimate the total trip cost.
+Estimate the total trip cost in Indian Rupees (INR) for ALL travelers.
 
 Consider
-
-- destination
-
+- origin and destination
 - days
-
+- number of travelers
 - travel style
-
 - hotel preference
-
 - transportation
+
+Also suggest up to three practical ways to reduce the cost of this trip.
 
 Return ONLY JSON.
 
@@ -67,114 +75,30 @@ Example
 
 {{
     "estimated_trip_cost": 42000,
-    "reason": "Flights and hotels are moderately expensive."
-}}
-
-Requirements
-
-{requirements}
-"""
-
-    try:
-
-        response = llm.invoke(
-
-            prompt
-
-        )
-
-        content = response.content.strip()
-
-        result = parse_llm_json(
-
-            content
-
-        ) 
-        if result is None:
-
-            return {}
-        return result
-
-    except Exception:
-
-        return None
-
-def generate_budget_suggestions(
-
-    requirements,
-
-    budget_report
-
-):
-
-    prompt = f"""
-You are a senior travel financial advisor.
-
-The trip exceeds the user's budget.
-
-Suggest practical ways to reduce cost.
-
-Return ONLY JSON.
-
-Example
-
-{{
-    "suggestions":[
-
+    "reason": "Flights and hotels are moderately expensive.",
+    "suggestions": [
         "Choose a cheaper hotel",
-
-        "Book economy flights",
-
-        "Reduce trip duration"
-
+        "Book economy flights"
     ]
 }}
 
 Requirements
 
 {requirements}
-
-Budget Report
-
-{budget_report}
 """
 
-    try:
+    result = invoke_llm_json(llm, prompt)
 
-        response = llm.invoke(
+    if not isinstance(result, dict):
+        return None
 
-            prompt
+    cost = coerce_price(result.get("estimated_trip_cost"))
 
-        )
+    if cost <= 0:
+        return None
 
-        content = response.content.strip()
+    return {**result, "estimated_trip_cost": cost}
 
-        result = parse_llm_json(
-
-            content
-
-        )
-        if result is None:
-
-            return {}
-
-        return result.get(
-
-            "suggestions",
-
-            []
-
-        )
-
-    except Exception:
-
-        return [
-
-            "Choose a cheaper hotel",
-
-            "Book economy flights"
-
-        ]
 
 def budget_agent(
     state
@@ -390,15 +314,8 @@ def budget_agent(
     ):
 
         optimization_suggestions = (
-
-            generate_budget_suggestions(
-
-                requirements,
-
-                budget_report
-
-            )
-
+            (llm_budget or {}).get("suggestions")
+            or DEFAULT_SUGGESTIONS
         )
 
     budget_report[

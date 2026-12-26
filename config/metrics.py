@@ -11,10 +11,15 @@ import threading
 from langchain_core.callbacks import BaseCallbackHandler
 
 
-# Approx Groq pricing for llama-3.3-70b-versatile (USD per 1M tokens).
-# Adjust here if the model or pricing changes.
-INPUT_USD_PER_1M = 0.59
-OUTPUT_USD_PER_1M = 0.79
+# Approx Groq list pricing, USD per 1M tokens as (input, output). Only used for
+# the "estimated cost" display; check console.groq.com for current prices.
+PRICES_USD_PER_1M = {
+    "openai/gpt-oss-120b": (0.33, 0.71),
+    "openai/gpt-oss-20b": (0.17, 0.36),
+}
+
+# Unknown models are costed at the higher rate rather than shown as free.
+DEFAULT_PRICE = max(PRICES_USD_PER_1M.values())
 
 
 class UsageTracker(BaseCallbackHandler):
@@ -28,24 +33,26 @@ class UsageTracker(BaseCallbackHandler):
             self.llm_calls = 0
             self.input_tokens = 0
             self.output_tokens = 0
+            self._cost_usd = 0.0
 
     def on_llm_end(self, response, **kwargs):
         prompt_tokens, completion_tokens = _extract_tokens(response)
+        model = (getattr(response, "llm_output", None) or {}).get("model_name")
+        input_price, output_price = PRICES_USD_PER_1M.get(model, DEFAULT_PRICE)
         with self._lock:
             self.llm_calls += 1
             self.input_tokens += prompt_tokens
             self.output_tokens += completion_tokens
+            self._cost_usd += (
+                prompt_tokens * input_price + completion_tokens * output_price
+            ) / 1_000_000
 
     @property
     def total_tokens(self):
         return self.input_tokens + self.output_tokens
 
     def estimated_cost_usd(self):
-        return round(
-            self.input_tokens / 1_000_000 * INPUT_USD_PER_1M
-            + self.output_tokens / 1_000_000 * OUTPUT_USD_PER_1M,
-            6
-        )
+        return round(self._cost_usd, 6)
 
     def snapshot(self):
         with self._lock:

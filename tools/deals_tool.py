@@ -1,5 +1,5 @@
 from config.llm import (
-    llm
+    llm_light as llm
 )
 
 import time
@@ -13,7 +13,8 @@ from tools.validation import (
 )
 
 from tools.base_tool import (
-    BaseTool
+    BaseTool,
+    normalize
 )
 
 from tools.tool_response import (
@@ -21,13 +22,19 @@ from tools.tool_response import (
 )
 
 from tools.tavily_tools import (
-    TavilyTool
+    TavilyTool,
+    search_context
 )
 
 
 class DealsTool(
     BaseTool
 ):
+
+    cache_ttl = 24 * 3600
+
+    def cache_params(self, destination=None, **kwargs):
+        return {"destination": normalize(destination)}
 
     def run(
 
@@ -101,7 +108,7 @@ Schema
 
 Search Results
 
-{search.data}
+{search_context(search.data)}
 """
 
                 offers = validate_deals(

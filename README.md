@@ -12,9 +12,9 @@
 
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![LangGraph](https://img.shields.io/badge/LangGraph-0.6-1C3C3C?logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
-[![Groq](https://img.shields.io/badge/Groq-LLaMA_3.3_70B-F55036?logo=meta&logoColor=white)](https://groq.com/)
+[![Groq](https://img.shields.io/badge/Groq-GPT--OSS_120B-F55036?logo=meta&logoColor=white)](https://groq.com/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.46-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![Tests](https://img.shields.io/badge/tests-86_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
+[![Tests](https://img.shields.io/badge/tests-94_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
@@ -42,11 +42,11 @@ Most "AI travel planner" demos are a single prompt in a loop. This is a **statef
 - ⚡ **Parallel execution** — the 7 research agents fan out and run concurrently, then join (≈3–5× faster than a serial chain).
 - 🙋 **Real human-in-the-loop** — the graph genuinely **pauses** at a review step (`interrupt`), then **resumes** on your decision, all on a **durable SQLite checkpointer** (survives restarts).
 - 🔄 **Graph-native revision loop** — reject a plan and the graph re-plans just the affected parts, re-reviews, and pauses again.
-- 🛫 **Real inventory** — live flights & hotels from the **Amadeus** API, with an honest **“Verified vs Estimated”** badge so fabricated data never masquerades as real.
+- 🛫 **Honest data** — flights & hotels are extracted from live web search and labelled **“Estimated”**, so they never masquerade as bookable fares.
 - 🛡️ **Guardrails** — every LLM/tool output is **Pydantic-validated**, with automatic **JSON-retry** and a **model fallback** on rate limits.
 - 📊 **Observability** — per-run **token & cost tracking**; optional LangSmith tracing.
 
-Built, hardened, and covered by **86 automated tests** with CI and a Dockerfile.
+Built, hardened, and covered by **94 automated tests** with CI and a Dockerfile.
 
 ---
 
@@ -55,7 +55,7 @@ Built, hardened, and covered by **86 automated tests** with CI and a Dockerfile.
 | | |
 |---|---|
 | 🧭 **Natural-language planning** | "Trip to Paris for 6 days under 3 lakhs" → a complete, costed itinerary |
-| ✈️🏨 **Real flights & hotels** | Amadeus Self-Service API, prices normalized to INR |
+| ✈️🏨 **Flight & hotel options** | Extracted from live web search, prices normalized to INR |
 | 🗺️ **Interactive map** | Day-by-day route plotted with Folium (with offline city fallback) |
 | 📄 **PDF export** | One-click branded travel-plan download (ReportLab) |
 | 🔴 **Live agent streaming** | Watch each agent finish in real time instead of a spinner |
@@ -99,15 +99,15 @@ flowchart TD
 **Design highlights**
 - **Merge reducers** on shared state keys make the parallel fan-out collision-free.
 - **`interrupt_before` + `SqliteSaver`** give durable, resumable human-in-the-loop.
-- **Tool fallback chain:** Amadeus → Tavily+LLM → LLM → placeholder, each validated; only genuine successes are cached.
+- **Tool fallback chain:** Tavily+LLM → LLM → placeholder, each validated; only genuine successes are cached.
 
 ---
 
 ## 🛠️ Tech Stack
 
 **Orchestration:** LangGraph · LangChain
-**LLM:** Groq — LLaMA 3.3 70B (with LLaMA 3.1 8B fallback)
-**Data APIs:** Amadeus (flights/hotels) · Tavily (search) · OpenWeather · Nominatim/Geopy
+**LLM:** Groq — GPT-OSS 120B for reasoning, GPT-OSS 20B for extraction (each falls back to the other)
+**Data APIs:** Tavily (search) · OpenWeather · Nominatim/Geopy
 **UI:** Streamlit · Folium · Matplotlib
 **Persistence:** SQLite (checkpoints, cache, trips)
 **Validation & Docs:** Pydantic · ReportLab (PDF)
@@ -136,9 +136,6 @@ Fill in `.env` (free tiers available for all):
 | `GROQ_API_KEY` | LLM (Groq) | ✅ |
 | `TAVILY_API_KEY` | Web search | ✅ |
 | `OPENWEATHER_API_KEY` | Weather | ✅ |
-| `AMADEUS_API_KEY` / `AMADEUS_API_SECRET` | Real flights & hotels | optional |
-
-*Without Amadeus keys the app still works — it falls back to search + LLM and labels results “Estimated.”*
 
 ### 3. Run
 ```bash
@@ -168,7 +165,7 @@ The image runs as an unprivileged user and ships a healthcheck on Streamlit's
 pytest
 ```
 
-**86 tests**, fully hermetic (no network, no API keys), covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, Amadeus normalizers, caching, semantic memory, saved trips, and PDF export. Every push runs them via **GitHub Actions**.
+**94 tests**, fully hermetic (no network, no API keys), covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, LLM calls per trip, caching, semantic memory, saved trips, and PDF export. Every push runs them via **GitHub Actions**.
 
 ---
 
@@ -177,13 +174,13 @@ pytest
 ```
 ai-travel-company/
 ├── agents/          # 12 agents: planner, research (flight/hotel/…), supervisor, critic, revision
-├── tools/           # Amadeus client, tool wrappers, validation, cache, tool manager
+├── tools/           # Tool wrappers, validation, cache, tool manager
 ├── graph/           # LangGraph workflow + runner (streaming, interrupt/resume)
 ├── state/           # Typed CompanyState + merge reducers
 ├── memory/          # Checkpoints, semantic memory, saved-trip store
 ├── ui/              # Map, metrics panel, PDF export
 ├── config/          # LLM (+ fallback), settings, paths (DATA_DIR), metrics, logging
-├── tests/           # 86 pytest tests
+├── tests/           # 94 pytest tests
 ├── frontend.py      # Streamlit app
 ├── Dockerfile · .github/workflows/ci.yml
 ```
@@ -213,7 +210,7 @@ has full access to it, and keys are stored in plaintext in `trips.sqlite`.
 
 ## 🗺️ Roadmap
 
-- [ ] Production Amadeus inventory + live FX conversion
+- [ ] Live flight & hotel inventory + FX conversion
 - [ ] Embedding-based vector memory (drop-in behind `retrieve_similar`)
 - [ ] Real authentication for accounts (today access is capability-based —
       see [Accounts & access](#-accounts--access))

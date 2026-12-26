@@ -131,7 +131,7 @@ def hotel_agent(
 
     )
 
-    # Honest data-quality signal (see flight_agent): verified only for Amadeus.
+    # Honest data-quality signal (see flight_agent): verified only for live inventory.
     hotel_verified = bool(
         response.success
         and response.metadata.get("verified", False)

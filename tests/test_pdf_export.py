@@ -10,7 +10,7 @@ _FULL_STATE = {
     "supervisor_report": {"quality_score": 90, "approval": True},
     "flight_options": [{"airline": "IndiGo", "departure": "08:00",
                         "arrival": "10:30", "estimated_price": 6500}],
-    "flight_verified": True, "flight_source": "Amadeus",
+    "flight_verified": True, "flight_source": "Live API",
     "hotel_options": [{"hotel_name": "Sea View", "location": "Goa",
                        "rating": 4.2, "price_per_night": 3000}],
     "hotel_verified": False, "hotel_source": "LLM",

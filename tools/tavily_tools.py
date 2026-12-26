@@ -80,3 +80,16 @@ class TavilyTool(
                 error=str(e)
 
             )
+
+def search_context(data, max_chars=900):
+    """Reduce a Tavily response to the text an LLM prompt needs.
+
+    The raw response carries scores, ids and long page extracts. Four agents
+    put search results in prompts at the same moment, and Groq's free tier
+    allows only 8,000 tokens a minute per model.
+    """
+    results = (data or {}).get("results", []) if isinstance(data, dict) else []
+    return "\n\n".join(
+        f"{r.get('title', '')}\n{(r.get('content') or '')[:max_chars]}"
+        for r in results
+    )
