@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ApiError, retry } from "@/lib/api";
-import { tripFacts, tripTitle } from "@/lib/format";
+import { useMe } from "@/lib/account";
+import { ApiError, loginUrl, retry } from "@/lib/api";
+import { limitMessage, tripFacts, tripTitle } from "@/lib/format";
 import { steps as stepsOf } from "@/lib/progress";
 import { useRun } from "@/lib/useRun";
 
 import { Button } from "./Button";
+import buttons from "./Button.module.css";
 import { Notice } from "./Notice";
 import { PlanBody } from "./PlanBody";
 import styles from "./PlanScreen.module.css";
@@ -22,6 +24,7 @@ export function PlanScreen({ id }: { id: string }) {
   // Set once the user sends the agents back to work from this page.
   const [follow, setFollow] = useState(false);
   const status = run?.status;
+  const signinAvailable = useMe()?.signin_available ?? true;
 
   useEffect(() => {
     if (wasRunning.current && status === "awaiting_review") {
@@ -37,6 +40,23 @@ export function PlanScreen({ id }: { id: string }) {
     document.title = `${title} | AI Travel Company`;
   }, [title]);
 
+  if (load === "signed_out") {
+    return (
+      <Notice
+        title="Sign in to see this plan"
+        action={
+          signinAvailable && (
+            <a className={`${buttons.button} ${buttons.primary}`} href={loginUrl(`/plan/${id}`)}>
+              Sign in with Google
+            </a>
+          )
+        }
+      >
+        Plans are private to the person who asked for them. If someone wants
+        to show you theirs, they can share a link to it.
+      </Notice>
+    );
+  }
   if (load === "missing") {
     return (
       <Notice title="We can’t find this plan" link>
@@ -157,6 +177,8 @@ function Failed({ id, message, onResume, onRefresh }: {
       onResume();
     } catch (problem) {
       if (problem instanceof ApiError && problem.status === 409) await onRefresh();
+      else if (problem instanceof ApiError && problem.status === 429)
+        setError(limitMessage(problem.limit, problem.resetsAt));
       else setError("We couldn’t reach the planner. Check your connection.");
       setBusy(false);
     }

@@ -5,6 +5,9 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { AccountLink } from "@/components/AccountLink";
+import { AccountProvider } from "@/lib/account";
+
 import styles from "./layout.module.css";
 
 export const metadata: Metadata = {
@@ -24,12 +27,15 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-IN">
       <body>
-        <header className={styles.header}>
-          <Link href="/" className={styles.name}>
-            AI Travel Company
-          </Link>
-        </header>
-        <main className={styles.main}>{children}</main>
+        <AccountProvider>
+          <header className={styles.header}>
+            <Link href="/" className={styles.name}>
+              AI Travel Company
+            </Link>
+            <AccountLink />
+          </header>
+          <main className={styles.main}>{children}</main>
+        </AccountProvider>
       </body>
     </html>
   );

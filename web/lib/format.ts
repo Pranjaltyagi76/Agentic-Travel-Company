@@ -45,3 +45,27 @@ export function tripTitle(trip: Requirements | undefined) {
     ? `${count(trip.days, "day")} in ${trip.destination}`
     : `Trip to ${trip.destination}`;
 }
+
+const indiaTime = new Intl.DateTimeFormat("en-IN", {
+  timeStyle: "short",
+  timeZone: "Asia/Kolkata",
+});
+
+/** When daily limits reset, said the way our users read time. */
+export function resetTime(iso?: string) {
+  const date = new Date(iso ?? "");
+  return Number.isNaN(date.getTime()) ? "tomorrow" : `${indiaTime.format(date)} India time`;
+}
+
+/** What to tell someone a daily limit stopped. */
+export function limitMessage(limit: string | undefined, resetsAt?: string) {
+  const when = resetTime(resetsAt);
+  switch (limit) {
+    case "trips":
+      return `You’ve used all of today’s new trips. You can plan more after ${when}.`;
+    case "changes":
+      return `You’ve used all of today’s changes. You can ask for more after ${when}, or approve the plan as it is.`;
+    default:
+      return `Planning is paused for everyone until ${when}: today’s free AI allowance is used up.`;
+  }
+}

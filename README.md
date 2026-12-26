@@ -14,7 +14,7 @@
 [![LangGraph](https://img.shields.io/badge/LangGraph-0.6-1C3C3C?logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
 [![Groq](https://img.shields.io/badge/Groq-GPT--OSS_120B-F55036?logo=meta&logoColor=white)](https://groq.com/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.46-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![Tests](https://img.shields.io/badge/tests-194_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
+[![Tests](https://img.shields.io/badge/tests-236_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
@@ -46,7 +46,7 @@ Most "AI travel planner" demos are a single prompt in a loop. This is a **statef
 - 🛡️ **Guardrails** — every LLM/tool output is **Pydantic-validated**, with automatic **JSON-retry** and a **model fallback** on rate limits.
 - 📊 **Observability** — per-run **token & cost tracking**; optional LangSmith tracing.
 
-Built, hardened, and covered by **194 automated tests** with CI and a Dockerfile.
+Built, hardened, and covered by **236 automated tests** with CI and a Dockerfile.
 
 ---
 
@@ -61,7 +61,8 @@ Built, hardened, and covered by **194 automated tests** with CI and a Dockerfile
 | 📄 **PDF export** | The whole plan as a download, laid out like the plan page (ReportLab) |
 | 🏷️ **Offers with sources** | Only offers traced to a real web page; made-up codes and ended offers are dropped |
 | 🔴 **Live agent streaming** | Watch each agent finish in real time instead of a spinner |
-| 💾 **Saved & shareable trips** | Saved trips in your browser, and a read-only link to share |
+| 💾 **Saved & shareable trips** | Saved to your account, with a read-only link to share |
+| 🔐 **Google sign-in & fair limits** | Plans are private to you; daily limits share the free AI quota fairly |
 | 🧠 **Semantic memory** | TF-IDF retrieval learns from *relevant* past trips, not just exact matches |
 | ⚡ **Result caching** | Repeated searches skip the network/LLM round-trip |
 | 🛡️ **Data honesty** | Verified/Estimated badges + `success` that means real success |
@@ -138,6 +139,8 @@ Fill in `.env` (free tiers available for all):
 | `GROQ_API_KEY` | LLM (Groq) | ✅ |
 | `TAVILY_API_KEY` | Web search | ✅ |
 | `OPENWEATHER_API_KEY` | Weather | ✅ |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in on the website | For the website |
+| `PUBLIC_URL` | The website's address (default `http://localhost:3000`) | For deployment |
 
 ### 3. Run
 ```bash
@@ -172,9 +175,16 @@ npm install
 npm run dev
 ```
 
-Describe a trip, watch the agents work on it, then approve the plan or ask
-for changes. An approved plan can be saved to the browser's list of trips,
-shared as a read-only link, or downloaded as a PDF.
+Sign in with Google, describe a trip, watch the agents work on it, then
+approve the plan or ask for changes. An approved plan can be saved to your
+trips, shared as a read-only link, or downloaded as a PDF.
+
+**Google sign-in.** In the [Google Cloud console](https://console.cloud.google.com/auth/clients),
+create an OAuth client of type *Web application* with the authorised redirect
+URI `PUBLIC_URL/api/auth/callback` (locally,
+`http://localhost:3000/api/auth/callback`), and put its id and secret in
+`.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without them the site
+works for shared links only and says sign-in isn't available.
 
 The site sends `/api` requests to `http://127.0.0.1:8000`. Set `BACKEND_URL`
 to use a backend elsewhere.
@@ -198,14 +208,25 @@ uvicorn backend.main:app --no-access-log
 | `GET /api/runs/{id}/pdf` | Download the plan |
 | `GET /api/runs/{id}/map` | Places to show on a map; ask again while `complete` is `false` |
 | `/api/trips` | Save, list, share and delete trips; `/pdf` and `/map` work for them too |
+| `GET /api/auth/login`, `/api/auth/callback` | Sign in with Google; sets an `ait_session` cookie |
+| `POST /api/auth/logout` | Sign out |
+| `GET /api/me` | Who is signed in and what they can still do today; `DELETE` deletes the account |
+
+Everything under `/api/runs` and listing or deleting trips needs a signed-in
+session. A plan is only shown to the person who asked for it; another
+person gets a 404. Saved trips are readable by anyone with the link.
 
 The stream sends an `agent` event when each agent starts and completes, with
 its results, then one `end` event. Close the `EventSource` on `end`. If the
 connection or the server drops before that, reconnecting replays the missed
 events and continues from the last finished agent.
 
-> **Not ready for the public yet.** There are no accounts or usage limits, so
-> anyone who can reach the API can use up your AI quota.
+**Daily limits.** Each person can start `TRIPS_PER_DAY` new trips (default 3)
+and ask for `CHANGES_PER_DAY` changes (default 10) a day. Everyone together
+can spend about `DAILY_AI_CALLS` AI calls (default 170, under Groq's free 100
+requests a day per model); when that runs low, new trips pause for everyone.
+Over a limit, the API answers 429 with `limit` (`trips`, `changes` or
+`everyone`) and `resets_at`. Days start at midnight UTC, 5:30 am in India.
 
 ### 🐳 Or with Docker
 ```bash
@@ -230,9 +251,9 @@ The image runs as an unprivileged user and ships a healthcheck on Streamlit's
 pytest
 ```
 
-**173 backend tests**, with no external network or API keys, covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, LLM calls per trip, caching, semantic memory, saved trips, the HTTP API, resuming cut-off runs, map lookups, offer checks and PDF export. Every push runs them via **GitHub Actions**.
+**204 backend tests**, with no external network or API keys, covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, LLM calls per trip, caching, semantic memory, saved trips, the HTTP API, Google sign-in (with Google faked), private plans, daily limits, deleting an account, resuming cut-off runs, map lookups, offer checks and PDF export. Every push runs them via **GitHub Actions**.
 
-The website has 21 tests of its own (`npm test` in `web/`) covering live progress, reconnecting, review, saving, sharing, the map and error states.
+The website has 32 tests of its own (`npm test` in `web/`) covering live progress, reconnecting, review, saving, sharing, the map, signing in, limits, the account page and error states.
 
 Storage tests run on SQLite by default. To run them on Postgres too, as CI does, set `TEST_DATABASE_URL`; each test uses its own temporary schema. On Neon, use the direct connection string for this, not the pooled one.
 
@@ -250,7 +271,7 @@ ai-travel-company/
 ├── ui/              # Map, metrics panel, PDF export
 ├── backend/         # FastAPI: live progress stream, resumable runs, saved trips, map places
 ├── config/          # LLM (+ fallback), database, settings, paths (DATA_DIR), metrics, logging
-├── tests/           # 173 pytest tests
+├── tests/           # 204 pytest tests
 ├── web/             # Next.js website (own tests alongside the code)
 ├── frontend.py      # Streamlit app
 ├── Dockerfile · .github/workflows/ci.yml
@@ -260,22 +281,22 @@ ai-travel-company/
 
 ## 🔑 Accounts & access
 
-There is **no login**. Access is capability-based instead:
+**The website** uses Google sign-in (OAuth with PKCE, handled by the
+backend). The session is an `HttpOnly`, `SameSite=Lax` cookie; the database
+keeps only a hash of it, and signing out ends it at once. Requests that
+change anything must come from the site's own origin.
 
-- On first visit the app mints a random **account key** (uuid4). Trips you save
-  are scoped to it, and you can paste the key back in later to get your history.
-  It's a bearer credential — anyone holding it sees those trips, so it's shown
-  behind a toggle and never echoed into the page.
-- Each saved trip gets a separate **share ID** (also full uuid4). Handing it out
-  lets someone load that one plan; it does **not** let them delete it or reach
-  anything else in the account.
-- The LangGraph `thread_id` that resumes a paused human-in-the-loop run is a
-  fresh random id per run, unrelated to the account key, so a run can't be
-  approved or rejected by anyone who wasn't the one who started it.
+- A plan belongs to the person who asked for it. Others get a 404, so they
+  can't tell whether it exists.
+- Saved trips are the way to share: anyone with a trip's link can read it,
+  but only its owner can delete it.
+- Trip memory is per person: the agents learn only from your own past trips.
+- Deleting your account removes your plans, their saved progress, your saved
+  trips and your trip memory.
 
-This is deliberate for a demo deployment: no passwords to store, nothing
-enumerable. It is **not** a substitute for real auth — anyone who obtains a key
-has full access to it, and keys are stored in plaintext in the database.
+**The Streamlit app** still has no login while it's being retired. It mints a
+random account key per browser that scopes saved trips, and each saved trip
+has a separate share id. Anyone holding a key has full access to it.
 
 ---
 
@@ -283,8 +304,7 @@ has full access to it, and keys are stored in plaintext in the database.
 
 - [ ] Live flight & hotel inventory + FX conversion
 - [ ] Embedding-based vector memory (drop-in behind `retrieve_similar`)
-- [ ] Real authentication for accounts (today access is capability-based —
-      see [Accounts & access](#-accounts--access))
+- [x] Real authentication for accounts on the website (Google sign-in)
 - [ ] Modularize the Streamlit UI
 
 ---

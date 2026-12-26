@@ -41,7 +41,7 @@ class FakeEventSource extends EventTarget {
 
 let run: Run;
 let posts: { url: string; body: unknown }[];
-let respond: (url: string) => { status: number };
+let respond: (url: string) => { status: number; body?: unknown };
 
 beforeEach(() => {
   FakeEventSource.opened = [];
@@ -61,8 +61,8 @@ beforeEach(() => {
   vi.stubGlobal("EventSource", FakeEventSource);
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") posts.push({ url, body: JSON.parse(String(init.body)) });
-    const { status } = respond(url);
-    return new Response(JSON.stringify(run), { status });
+    const { status, body = run } = respond(url);
+    return new Response(JSON.stringify(body), { status });
   });
 });
 
@@ -189,4 +189,25 @@ test("unknown plans and lost connections are told apart", async () => {
   respond = () => ({ status: 200 });
   await userEvent.click(again);
   expect(await screen.findByRole("heading", { level: 1, name: "3 days in Goa" })).toBeTruthy();
+});
+
+test("someone signed out is asked to sign in, not told the plan is gone", async () => {
+  respond = () => ({ status: 401 });
+  render(<PlanScreen id={ID} />);
+  expect(await screen.findByRole("heading", { name: "Sign in to see this plan" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Sign in with Google" }).getAttribute("href")).toBe(
+    `/api/auth/login?next=%2Fplan%2F${ID}`,
+  );
+});
+
+test("a change past today's limit says when more are allowed", async () => {
+  respond = (url) =>
+    url.endsWith("/decision")
+      ? { status: 429, body: { limit: "changes", resets_at: "2026-12-27T00:00:00+00:00" } }
+      : { status: 200 };
+  render(<PlanScreen id={ID} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Ask for changes" }));
+  await userEvent.type(screen.getByLabelText("What should change?"), "cheaper hotel");
+  await userEvent.click(screen.getByRole("button", { name: "Update plan" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/You’ve used all of today’s changes/);
 });

@@ -9,7 +9,7 @@ import type { AgentEvent, Run } from "./types";
 const RECONNECT_MS = 3000;
 
 type State = {
-  load: "loading" | "ready" | "missing" | "unreachable";
+  load: "loading" | "ready" | "missing" | "signed_out" | "unreachable";
   run?: Run;
   agents: Agents;
   reconnecting: boolean;
@@ -18,7 +18,7 @@ type State = {
 type Action =
   | { type: "loading" }
   | { type: "loaded"; run: Run }
-  | { type: "load_failed"; missing: boolean }
+  | { type: "load_failed"; load: "missing" | "signed_out" | "unreachable" }
   | { type: "agent"; event: AgentEvent }
   | { type: "resumed"; revising: boolean }
   | { type: "connection"; lost: boolean };
@@ -30,7 +30,7 @@ export function reducer(state: State, action: Action): State {
     case "loaded":
       return { ...state, load: "ready", run: action.run, reconnecting: false };
     case "load_failed":
-      return { ...state, load: action.missing ? "missing" : "unreachable" };
+      return { ...state, load: action.load };
     case "agent": {
       if (!state.run) return state;
       const plan = { ...state.run.plan, ...action.event.data };
@@ -68,10 +68,12 @@ export function useRun(id: string) {
       dispatch({ type: "loaded", run });
       return run;
     } catch (error) {
-      // 422 means the id in the address isn't one we could have made.
-      const missing =
-        error instanceof ApiError && [404, 422].includes(error.status);
-      dispatch({ type: "load_failed", missing });
+      const status = error instanceof ApiError ? error.status : 0;
+      dispatch({
+        type: "load_failed",
+        // 422 means the id in the address isn't one we could have made.
+        load: [404, 422].includes(status) ? "missing" : status === 401 ? "signed_out" : "unreachable",
+      });
       return undefined;
     }
   }, [id]);

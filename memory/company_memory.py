@@ -9,7 +9,7 @@ import json
 import time
 import uuid
 
-from config.database import open_database
+from config.database import add_column, open_database
 from config.logging_config import get_logger
 from config.paths import COMPANY_MEMORY_DB
 
@@ -23,13 +23,17 @@ class CompanyMemory:
 
     def __init__(self, db):
         self._db = db
-        db.setup(lambda conn: conn.execute(
-            "CREATE TABLE IF NOT EXISTS company_memory ("
-            "id TEXT PRIMARY KEY, created_at DOUBLE PRECISION, "
-            "destination TEXT, entry_json TEXT)"
-        ))
+        def create(conn):
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS company_memory ("
+                "id TEXT PRIMARY KEY, created_at DOUBLE PRECISION, "
+                "destination TEXT, entry_json TEXT)")
+            # Whose trip it was: recall only ever uses a person's own trips.
+            # The Streamlit app has no accounts and uses "".
+            add_column(conn, "company_memory", "user_id", "TEXT DEFAULT ''")
+        db.setup(create)
 
-    def add(self, destination, budget, approved, comments):
+    def add(self, destination, budget, approved, comments, user_id=""):
         entry = {
             "destination": destination,
             "budget": budget,
@@ -39,18 +43,19 @@ class CompanyMemory:
         try:
             self._db.execute(
                 "INSERT INTO company_memory "
-                "(id, created_at, destination, entry_json) VALUES (?, ?, ?, ?)",
+                "(id, created_at, destination, entry_json, user_id) "
+                "VALUES (?, ?, ?, ?, ?)",
                 (uuid.uuid4().hex, time.time(), destination,
-                 json.dumps(entry, default=str)),
+                 json.dumps(entry, default=str), user_id or ""),
             )
         except Exception as exc:
             logger.warning("Could not save trip memory: %s", exc)
 
-    def load(self, destination=None):
-        """The most recent MAX_ENTRIES trips, oldest first."""
-        where, params = "", ()
+    def load(self, destination=None, user_id=""):
+        """A person's most recent MAX_ENTRIES trips, oldest first."""
+        where, params = "WHERE user_id = ? ", (user_id or "",)
         if destination is not None:
-            where, params = "WHERE destination = ? ", (destination,)
+            where, params = where + "AND destination = ? ", (*params, destination)
         try:
             rows = self._db.query(
                 f"SELECT entry_json FROM company_memory {where}"
@@ -62,19 +67,27 @@ class CompanyMemory:
             logger.warning("Trip memory unavailable, planning without: %s", exc)
             return []
 
+    def forget(self, user_id):
+        self._db.execute(
+            "DELETE FROM company_memory WHERE user_id = ?", (user_id,))
+
 
 _memory = CompanyMemory(open_database(COMPANY_MEMORY_DB))
 
 
-def load_memory():
-    """Every remembered trip, oldest first."""
-    return _memory.load()
+def load_memory(user_id=""):
+    """A person's remembered trips, oldest first."""
+    return _memory.load(user_id=user_id)
 
 
-def add_trip_memory(destination, budget, approved, comments):
-    _memory.add(destination, budget, approved, comments)
+def add_trip_memory(destination, budget, approved, comments, user_id=""):
+    _memory.add(destination, budget, approved, comments, user_id)
 
 
-def get_destination_history(destination):
-    """Past trips to one destination."""
-    return _memory.load(destination) if destination else []
+def get_destination_history(destination, user_id=""):
+    """A person's past trips to one destination."""
+    return _memory.load(destination, user_id) if destination else []
+
+
+def forget_user(user_id):
+    _memory.forget(user_id)

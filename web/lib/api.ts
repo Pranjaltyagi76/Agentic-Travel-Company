@@ -1,30 +1,45 @@
-import { accountId } from "./account";
-import type { MapData, Plan, Run, RunStatus, SavedTrip } from "./types";
+import type { Limit, MapData, Me, Plan, Run, RunStatus, SavedTrip } from "./types";
 
-/** The server answered, but refused. `status` is the HTTP status code. */
+/**
+ * The server answered, but refused. `status` is the HTTP status code; a 429
+ * also says which daily `limit` was reached and when it resets.
+ */
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly limit?: Limit,
+    readonly resetsAt?: string,
+  ) {
     super(`Request failed with status ${status}`);
   }
 }
 
-type Options = { method?: "POST" | "DELETE"; body?: unknown; account?: boolean };
+type Options = { method?: "POST" | "DELETE"; body?: unknown };
 
 async function request<T>(path: string, options: Options = {}): Promise<T> {
-  const { body, account } = options;
+  const { body } = options;
   const method = options.method ?? (body !== undefined ? "POST" : "GET");
   const response = await fetch(`/api${path}`, {
     cache: "no-store",
     method,
-    headers: {
-      ...(body !== undefined && { "Content-Type": "application/json" }),
-      ...(account && { "X-Account-Id": accountId() }),
-    },
+    headers: body !== undefined ? { "Content-Type": "application/json" } : {},
     ...(body !== undefined && { body: JSON.stringify(body) }),
   });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, problem.limit, problem.resets_at);
+  }
   return response.status === 204 ? (undefined as T) : response.json();
 }
+
+export const getMe = () => request<Me>("/me");
+
+/** Where to send the browser to sign in with Google, then return to `next`. */
+export const loginUrl = (next: string) => `/api/auth/login?next=${encodeURIComponent(next)}`;
+
+export const signOut = () => request<void>("/auth/logout", { body: {} });
+
+export const deleteAccount = () => request<void>("/me", { method: "DELETE" });
 
 type Status = { run_id: string; status: RunStatus };
 
@@ -54,12 +69,11 @@ export const getMap = (source: PlanSource) => request<MapData>(`${source}/map`);
 export const pdfUrl = (source: PlanSource) => `/api${source}/pdf`;
 
 export const saveTrip = (runId: string) =>
-  request<{ trip_id: string }>("/trips", { body: { run_id: runId }, account: true });
+  request<{ trip_id: string }>("/trips", { body: { run_id: runId } });
 
-export const listTrips = () => request<SavedTrip[]>("/trips", { account: true });
+export const listTrips = () => request<SavedTrip[]>("/trips");
 
-export const deleteTrip = (id: string) =>
-  request<void>(`/trips/${id}`, { method: "DELETE", account: true });
+export const deleteTrip = (id: string) => request<void>(`/trips/${id}`, { method: "DELETE" });
 
 export const getTrip = (id: string) =>
   request<{ trip_id: string; plan: Plan }>(`/trips/${id}`);

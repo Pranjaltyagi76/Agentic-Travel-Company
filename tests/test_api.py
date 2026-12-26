@@ -5,24 +5,9 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from langgraph.checkpoint.memory import MemorySaver
 
 import backend.main as main
-from backend.run_service import RunService
-from graph.workflow import RESEARCH_AGENTS, graph
-from memory.trip_store import TripStore
-
-ACCOUNT = {"X-Account-Id": uuid.uuid4().hex}
-
-
-@pytest.fixture
-def client(db, stub_agents, monkeypatch):
-    monkeypatch.setattr(main, "POLL_SECONDS", 0.01)
-    travel_graph = graph.compile(
-        checkpointer=MemorySaver(), interrupt_before=["human_agent"])
-    app = main.create_app(RunService(db, travel_graph), TripStore(db), db)
-    return TestClient(app)
-
+from graph.workflow import RESEARCH_AGENTS
 
 def read_stream(client, run_id, after=None):
     """Follow a run to its end; returns (events, end)."""
@@ -44,7 +29,7 @@ def start(client, query="3 days in Goa"):
     return response.json()["run_id"]
 
 
-def test_plan_revise_approve_save(client):
+def test_plan_revise_approve_save(client, site):
     run_id = start(client)
     events, end = read_stream(client, run_id)
     assert end == {"status": "awaiting_review", "error": ""}
@@ -90,21 +75,23 @@ def test_plan_revise_approve_save(client):
     assert client.get(f"/api/runs/{run_id}/pdf").content.startswith(b"%PDF")
 
     trip_id = client.post(
-        "/api/trips", json={"run_id": run_id}, headers=ACCOUNT
-    ).json()["trip_id"]
-    assert [t["trip_id"] for t in client.get(
-        "/api/trips", headers=ACCOUNT).json()] == [trip_id]
+        "/api/trips", json={"run_id": run_id}).json()["trip_id"]
+    # Saving the same plan again keeps one copy.
+    assert client.post(
+        "/api/trips", json={"run_id": run_id}).json()["trip_id"] == trip_id
+    assert client.get(f"/api/runs/{run_id}").json()["saved_trip_id"] == trip_id
+    assert [t["trip_id"] for t in client.get("/api/trips").json()] == [trip_id]
     assert client.get(f"/api/trips/{trip_id}").json()["plan"][
         "hotel_options"][0]["hotel_name"] == "H"
     assert client.get(f"/api/trips/{trip_id}/pdf").content.startswith(b"%PDF")
 
     # Holding the link lets someone view the trip, not delete it.
-    other = {"X-Account-Id": uuid.uuid4().hex}
-    assert client.get("/api/trips", headers=other).json() == []
-    assert client.delete(
-        f"/api/trips/{trip_id}", headers=other).status_code == 404
-    assert client.delete(
-        f"/api/trips/{trip_id}", headers=ACCOUNT).status_code == 204
+    stranger, anonymous = site.browser("ravi"), site.browser()
+    assert anonymous.get(f"/api/trips/{trip_id}").status_code == 200
+    assert anonymous.get(f"/api/trips/{trip_id}/pdf").status_code == 200
+    assert stranger.get("/api/trips").json() == []
+    assert stranger.delete(f"/api/trips/{trip_id}").status_code == 404
+    assert client.delete(f"/api/trips/{trip_id}").status_code == 204
     assert client.get(f"/api/trips/{trip_id}").status_code == 404
 
 
@@ -114,8 +101,8 @@ def test_unfinished_plan_cannot_be_used(client):
                        json={"decision": "approve"}).status_code == 409
     assert client.get(f"/api/runs/{run_id}/pdf").status_code == 409
     assert client.post(f"/api/runs/{run_id}/retry").status_code == 409
-    assert client.post("/api/trips", json={"run_id": run_id},
-                       headers=ACCOUNT).status_code == 409
+    assert client.post("/api/trips", json={"run_id": run_id}
+                       ).status_code == 409
 
 
 def test_revisions_run_out(client, monkeypatch):
@@ -134,7 +121,7 @@ def test_long_streams_end_so_the_browser_reconnects(client, monkeypatch):
     assert "event: end" not in response.text
 
 
-def test_bad_input(client):
+def test_bad_input(client, site):
     unknown = uuid.uuid4().hex
     for path in ("", "/stream", "/pdf"):
         assert client.get(f"/api/runs/{unknown}{path}").status_code == 404
@@ -146,7 +133,7 @@ def test_bad_input(client):
                        headers={"Content-Type": "application/json"}
                        ).status_code == 422
     assert start(client, "Goa\0 trip")
-    assert client.get("/api/trips").status_code == 422      # no account id
+    assert site.browser().get("/api/trips").status_code == 401  # signed out
 
     run_id = start(client)
     read_stream(client, run_id)

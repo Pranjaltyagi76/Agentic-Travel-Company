@@ -106,6 +106,17 @@ class PostgresDatabase:
         self.pool.close()
 
 
+def add_column(conn, table, column, definition):
+    """Inside setup(): add a column to an existing table if it's missing."""
+    if isinstance(conn, sqlite3.Connection):
+        names = [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
+        if column not in names:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+    else:
+        conn.execute(
+            f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {definition}")
+
+
 _postgres = None
 _postgres_lock = threading.Lock()
 

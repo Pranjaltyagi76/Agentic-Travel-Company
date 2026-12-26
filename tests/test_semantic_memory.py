@@ -33,10 +33,10 @@ def test_irrelevant_query_returns_nothing():
 
 
 def test_memory_agent_uses_semantic_retrieval(monkeypatch):
-    monkeypatch.setattr(ma, "load_memory", lambda: _TRIPS)
+    monkeypatch.setattr(ma, "load_memory", lambda user_id="": _TRIPS)
     monkeypatch.setattr(
         ma, "get_destination_history",
-        lambda d: [t for t in _TRIPS if t["destination"] == d],
+        lambda d, user_id="": [t for t in _TRIPS if t["destination"] == d],
     )
     out = ma.memory_agent({"user_query": "cheap beach holiday with seafood"})
     assert "Goa" in out["memory_summary"]

@@ -34,6 +34,20 @@
   font-weight: 600;
 }
 
+.restored {
+  font-weight: 700;
+}
+
+/* Kept in the page for screen readers, but out of the layout until used. */
+.restored:empty {
+  position: absolute;
+}
+
+.allowance {
+  color: var(--on-sign-muted);
+  font-size: var(--text-small);
+}
+
 .examplesLabel {
   margin-top: var(--space-4);
   color: var(--on-sign-muted);

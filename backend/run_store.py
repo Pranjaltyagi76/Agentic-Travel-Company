@@ -10,6 +10,8 @@ import time
 import uuid
 from typing import NamedTuple
 
+from config.database import add_column
+
 RUNNING = "running"
 AWAITING_REVIEW = "awaiting_review"
 APPROVED = "approved"
@@ -29,6 +31,7 @@ class Run(NamedTuple):
     decision: dict
     usage: dict
     lease_until: float
+    user_id: str
 
 
 class RunStore:
@@ -49,29 +52,42 @@ class RunStore:
                 "run_id TEXT, seq INTEGER, event_json TEXT, "
                 "PRIMARY KEY (run_id, seq))"
             )
+            add_column(conn, "runs", "user_id", "TEXT DEFAULT ''")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS runs_by_user ON runs (user_id)")
 
         db.setup(create)
 
-    def create(self, query):
-        """Record a new run. Its id is the only credential protecting it."""
+    def create(self, query, user_id=""):
+        """Record a new run for a user; only they can see it."""
         run_id = uuid.uuid4().hex
         self._db.execute(
             "INSERT INTO runs (run_id, created_at, query, status, error, "
-            "attempts, decision_json, usage_json, lease_owner, lease_until) "
-            "VALUES (?, ?, ?, ?, '', 0, '{}', '{}', '', 0)",
-            (run_id, time.time(), query, RUNNING),
+            "attempts, decision_json, usage_json, lease_owner, lease_until, "
+            "user_id) VALUES (?, ?, ?, ?, '', 0, '{}', '{}', '', 0, ?)",
+            (run_id, time.time(), query, RUNNING, user_id),
         )
         return run_id
+
+    def runs_of(self, user_id):
+        return [row[0] for row in self._db.query(
+            "SELECT run_id FROM runs WHERE user_id = ?", (user_id,))]
+
+    def delete(self, run_id):
+        self._db.execute("DELETE FROM run_events WHERE run_id = ?", (run_id,))
+        self._db.execute("DELETE FROM runs WHERE run_id = ?", (run_id,))
 
     def get(self, run_id):
         rows = self._db.query(
             "SELECT run_id, query, status, error, attempts, decision_json, "
-            "usage_json, lease_until FROM runs WHERE run_id = ?", (run_id,)
+            "usage_json, lease_until, user_id FROM runs WHERE run_id = ?",
+            (run_id,),
         )
         if not rows:
             return None
-        *head, decision, usage, lease_until = rows[0]
-        return Run(*head, json.loads(decision), json.loads(usage), lease_until)
+        *head, decision, usage, lease_until, user_id = rows[0]
+        return Run(*head, json.loads(decision), json.loads(usage),
+                   lease_until, user_id or "")
 
     # ── User actions ──────────────────────────────────────────────────────
     # Each is one conditional UPDATE, so a double click or a second tab can't

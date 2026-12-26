@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 
-import { rememberSaved, savedTripFor } from "@/lib/account";
 import { pdfUrl, saveTrip } from "@/lib/api";
 
 import { Button } from "./Button";
@@ -12,12 +11,12 @@ import styles from "./TripActions.module.css";
 
 type Props =
   /** An approved plan: it can be saved, and sharing saves it. */
-  | { runId: string; tripId?: never; title: string }
+  | { runId: string; savedTripId?: string | null; tripId?: never; title: string }
   /** A saved trip, opened from its link. */
-  | { tripId: string; runId?: never; title: string };
+  | { tripId: string; runId?: never; savedTripId?: never; title: string };
 
-export function TripActions({ runId, tripId: givenTrip, title }: Props) {
-  const [tripId, setTripId] = useState(() => givenTrip ?? savedTripFor(runId!));
+export function TripActions({ runId, savedTripId, tripId: givenTrip, title }: Props) {
+  const [tripId, setTripId] = useState(() => givenTrip ?? savedTripId ?? undefined);
   const [busy, setBusy] = useState<"save" | "share" | false>(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -27,7 +26,6 @@ export function TripActions({ runId, tripId: givenTrip, title }: Props) {
   async function ensureSaved() {
     if (tripId) return tripId;
     const { trip_id } = await saveTrip(runId!);
-    rememberSaved(runId!, trip_id);
     setTripId(trip_id);
     return trip_id;
   }

@@ -4,11 +4,13 @@ import { Sign } from "@/components/Sign";
 
 import styles from "./page.module.css";
 
-export default function Home() {
+export default async function Home({ searchParams }: PageProps<"/">) {
+  // Set when Google sends someone back without signing them in.
+  const { signin } = await searchParams;
   return (
     <>
       <Sign title="Where do you want to go?">
-        <RequestForm />
+        <RequestForm signin={typeof signin === "string" ? signin : undefined} />
       </Sign>
 
       <SavedTrips />
@@ -24,6 +26,10 @@ export default function Home() {
           <li>
             You book the parts you like yourself. We never book or charge
             anything.
+          </li>
+          <li>
+            Planning is free. To share our free AI allowance fairly, you sign in
+            with Google and can plan a few trips each day.
           </li>
         </ol>
       </section>

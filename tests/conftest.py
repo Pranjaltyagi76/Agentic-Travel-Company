@@ -2,9 +2,14 @@
 
 import json
 
+from types import SimpleNamespace
+
 import pytest
+from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import MemorySaver
 
 import agents.budget_agent as budget
+import backend.main as main
 import agents.critic_agent as critic
 import agents.planner_agent as planner
 import tools.deals_tool as deals
@@ -14,7 +19,12 @@ import tools.itinerary_tool as itinerary
 import tools.tool_manager as tool_manager_module
 import tools.visa_tool as visa
 import tools.weather_tool as weather
+from backend.accounts import SESSION_COOKIE, AccountStore, GoogleConfig
+from backend.limits import Limits
+from backend.run_service import RunService
 from config.database import SQLiteDatabase
+from graph.workflow import graph
+from memory.trip_store import TripStore
 from tools.cache import TTLCache
 from tools.tool_response import ToolResponse
 
@@ -71,3 +81,37 @@ def stub_agents(monkeypatch):
     monkeypatch.setattr(weather.requests, "get", lambda *a, **k: _Weather())
     monkeypatch.setattr(tool_manager_module, "cache", TTLCache(SQLiteDatabase(":memory:")))
     return main, light
+
+
+# ── The HTTP API, with accounts ──────────────────────────────────────────
+
+GOOGLE = GoogleConfig("client-id", "client-secret", "http://localhost:3000")
+
+
+@pytest.fixture
+def site(db, stub_agents, monkeypatch):
+    """The API, plus a way to get a browser signed in as someone."""
+    monkeypatch.setattr(main, "POLL_SECONDS", 0.01)
+    travel_graph = graph.compile(
+        checkpointer=MemorySaver(), interrupt_before=["human_agent"])
+    accounts = AccountStore(db)
+    limits = Limits(db, trips=50, changes=50, daily_calls=10_000)
+    service = RunService(db, travel_graph)
+    app = main.create_app(
+        service, TripStore(db), db, GOOGLE, accounts, limits)
+
+    def browser(google_id=None):
+        client = TestClient(app)
+        if google_id:
+            user = accounts.upsert_user(
+                google_id, f"{google_id}@example.com", google_id.title())
+            client.cookies.set(SESSION_COOKIE, accounts.new_session(user))
+        return client
+
+    return SimpleNamespace(app=app, accounts=accounts, limits=limits,
+                           service=service, browser=browser)
+
+
+@pytest.fixture
+def client(site):
+    return site.browser("asha")

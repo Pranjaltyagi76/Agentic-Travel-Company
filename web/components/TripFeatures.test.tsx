@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { AccountProvider } from "@/lib/account";
 import type { MapData } from "@/lib/types";
 
 import { Offers } from "./PlanParts";
@@ -19,17 +20,15 @@ const RUN = "a".repeat(32);
 const TRIP = "b".repeat(32);
 
 type Reply = { status?: number; body?: unknown };
-let calls: { url: string; method: string; account: string | null }[];
+let calls: { url: string; method: string }[];
 let reply: (url: string, method: string) => Reply;
 
 beforeEach(() => {
-  localStorage.clear();
   calls = [];
   reply = () => ({ body: {} });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
-    const headers = new Headers(init.headers);
-    calls.push({ url, method, account: headers.get("X-Account-Id") });
+    calls.push({ url, method });
     const { status = 200, body = {} } = reply(url, method);
     return new Response(status === 204 ? null : JSON.stringify(body), { status });
   });
@@ -41,7 +40,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("saving an approved plan keeps it in this browser's list", async () => {
+test("saving an approved plan adds it to your trips", async () => {
   reply = () => ({ status: 201, body: { trip_id: TRIP } });
   render(<TripActions runId={RUN} title="3 days in Goa" />);
   expect(screen.getByRole("link", { name: "Download PDF" }).getAttribute("href")).toBe(
@@ -56,14 +55,13 @@ test("saving an approved plan keeps it in this browser's list", async () => {
     `/api/trips/${TRIP}/pdf`,
   );
 
-  const account = localStorage.getItem("ait.account");
-  expect(account).toMatch(/^[0-9a-f]{32}$/);
-  expect(calls).toEqual([{ url: "/api/trips", method: "POST", account }]);
+  expect(calls).toEqual([{ url: "/api/trips", method: "POST" }]);
 
   // Coming back to the plan later: already saved.
   cleanup();
-  render(<TripActions runId={RUN} title="3 days in Goa" />);
+  render(<TripActions runId={RUN} savedTripId={TRIP} title="3 days in Goa" />);
   expect(screen.queryByRole("button", { name: "Save to your trips" })).toBeNull();
+  expect(screen.getByText(/Saved to/)).toBeTruthy();
 });
 
 test("sharing saves the plan, then copies a read-only link", async () => {
@@ -97,11 +95,19 @@ test("a failed save says so and can be repeated", async () => {
   expect(screen.getByRole("button", { name: "Save to your trips" })).toBeTruthy();
 });
 
+const SIGNED_IN = {
+  signin_available: true,
+  trips_per_day: 3,
+  user: { name: "Asha", email: "asha@example.com" },
+  limits: { trips_left: 3, changes_left: 10, trips_per_day: 3, changes_per_day: 10,
+            paused: false, resets_at: "2026-12-27T00:00:00+00:00" },
+};
+
 test("saved trips are listed and deleted after a second click", async () => {
-  localStorage.setItem("ait.account", "c".repeat(32));
-  localStorage.setItem("ait.saved", JSON.stringify({ [RUN]: TRIP }));
   reply = (url, method) =>
-    method === "DELETE"
+    url === "/api/me"
+      ? { body: SIGNED_IN }
+      : method === "DELETE"
       ? { status: 204 }
       : {
           body: [
@@ -110,7 +116,11 @@ test("saved trips are listed and deleted after a second click", async () => {
           ],
         };
   const user = userEvent.setup();
-  render(<SavedTrips />);
+  render(
+    <AccountProvider>
+      <SavedTrips />
+    </AccountProvider>,
+  );
   const goa = await screen.findByRole("link", { name: "Goa" });
   expect(goa.getAttribute("href")).toBe(`/trip/${TRIP}`);
   expect(screen.getByText("Saved 26 Dec 2026")).toBeTruthy();
@@ -119,20 +129,20 @@ test("saved trips are listed and deleted after a second click", async () => {
   expect(calls.filter((c) => c.method === "DELETE")).toEqual([]);
   await user.click(screen.getByRole("button", { name: "Delete" }));
   await waitFor(() => expect(screen.queryByRole("link", { name: "Goa" })).toBeNull());
-  expect(calls.at(-1)).toEqual({
-    url: `/api/trips/${TRIP}`,
-    method: "DELETE",
-    account: "c".repeat(32),
-  });
-  expect(localStorage.getItem("ait.saved")).toBe("{}");
+  expect(calls.at(-1)).toEqual({ url: `/api/trips/${TRIP}`, method: "DELETE" });
   expect(document.activeElement?.textContent).toBe("Your saved trips");
 });
 
-test("someone who never saved a trip sees no list and sends nothing", () => {
-  const { container } = render(<SavedTrips />);
+test("someone signed out sees no list and asks for none", async () => {
+  reply = () => ({ body: { ...SIGNED_IN, user: null, limits: null } });
+  const { container } = render(
+    <AccountProvider>
+      <SavedTrips />
+    </AccountProvider>,
+  );
+  await waitFor(() => expect(calls).toHaveLength(1));
   expect(container.innerHTML).toBe("");
-  expect(calls).toEqual([]);
-  expect(localStorage.getItem("ait.account")).toBeNull();
+  expect(calls.map((c) => c.url)).toEqual(["/api/me"]);
 });
 
 test("only offers from real web pages are shown", () => {

@@ -108,7 +108,29 @@ export type Run = {
   status: RunStatus;
   error: string;
   revisions_left: number;
+  /** The saved trip made from this plan, if it was saved. */
+  saved_trip_id?: string | null;
   plan: Plan;
+};
+
+/** Which daily limit stopped something: the person's own, or everyone's. */
+export type Limit = "trips" | "changes" | "everyone";
+
+export type Limits = {
+  trips_left: number;
+  changes_left: number;
+  trips_per_day: number;
+  changes_per_day: number;
+  /** New trips are paused for everyone: today's free AI quota is nearly used. */
+  paused: boolean;
+  resets_at: string;
+};
+
+export type Me = {
+  signin_available: boolean;
+  trips_per_day: number;
+  user: { name: string; email: string } | null;
+  limits: Limits | null;
 };
 
 export type AgentEvent = {

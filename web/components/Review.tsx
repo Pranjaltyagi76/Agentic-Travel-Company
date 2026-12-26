@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { useAccount } from "@/lib/account";
 import { ApiError, approve, requestChanges } from "@/lib/api";
+import { limitMessage } from "@/lib/format";
 import type { Run } from "@/lib/types";
 
 import { Button } from "./Button";
@@ -20,6 +22,7 @@ type Props = {
 };
 
 export function Review({ run, title, onRefresh, onResume }: Props) {
+  const { refresh } = useAccount();
   const [changing, setChanging] = useState(false);
   const [comments, setComments] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,7 +48,7 @@ export function Review({ run, title, onRefresh, onResume }: Props) {
           Nothing has been booked. Use this plan to book your own flights and
           hotel, and check the prices first.
         </p>
-        <TripActions runId={run.run_id} title={title} />
+        <TripActions runId={run.run_id} savedTripId={run.saved_trip_id} title={title} />
         <Link href="/">Plan another trip</Link>
       </section>
     );
@@ -62,6 +65,10 @@ export function Review({ run, title, onRefresh, onResume }: Props) {
       if (problem instanceof ApiError && problem.status === 409) {
         // Already reviewed, probably in another tab: show where it stands.
         await onRefresh();
+      } else if (problem instanceof ApiError && problem.status === 429) {
+        setError(limitMessage(problem.limit, problem.resetsAt));
+      } else if (problem instanceof ApiError && problem.status === 401) {
+        setError("Your sign-in has ended. Reload the page to sign in again.");
       } else {
         setError("That didn’t go through. Check your connection and try again.");
       }
@@ -78,7 +85,13 @@ export function Review({ run, title, onRefresh, onResume }: Props) {
       return;
     }
     setFieldError("");
-    void send(() => requestChanges(run.run_id, comments), onResume);
+    void send(
+      () => requestChanges(run.run_id, comments),
+      () => {
+        void refresh(); // One change fewer left today.
+        onResume();
+      },
+    );
   }
 
   return (

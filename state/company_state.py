@@ -55,6 +55,9 @@ class CompanyState(TypedDict):
 
     user_query: str
 
+    # Whose trip this is: memory recall uses only their own past trips.
+    user_id: str
+
     extracted_requirements: dict
 
     company_tasks: Annotated[list, merge_tasks]

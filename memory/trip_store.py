@@ -14,7 +14,7 @@ import json
 import uuid
 from datetime import datetime
 
-from config.database import open_database
+from config.database import add_column, open_database
 from config.paths import TRIPS_DB
 
 
@@ -31,13 +31,20 @@ class TripStore:
             "CREATE INDEX IF NOT EXISTS saved_trips_by_user "
             "ON saved_trips (user_id, created_at)"
         ))
+        # The plan a trip was saved from, so saving it twice keeps one copy.
+        db.setup(lambda conn: add_column(
+            conn, "saved_trips", "run_id", "TEXT DEFAULT ''"))
 
-    def save_trip(self, user_id, plan):
+    def save_trip(self, user_id, plan, run_id=""):
         """Persist a plan under user_id; return its share id.
 
         The share id is the only thing protecting the plan, so it uses the
         full uuid4 hex — a truncated one is short enough to brute-force.
         """
+        if run_id:
+            existing = self.trip_for_run(user_id, run_id)
+            if existing:
+                return existing
         trip_id = uuid.uuid4().hex
         destination = (
             (plan or {}).get("extracted_requirements", {}) or {}
@@ -45,12 +52,23 @@ class TripStore:
         created = datetime.now().isoformat(timespec="seconds")
         self._db.execute(
             "INSERT INTO saved_trips "
-            "(trip_id, user_id, destination, created_at, plan_json) "
-            "VALUES (?, ?, ?, ?, ?)",
+            "(trip_id, user_id, destination, created_at, plan_json, run_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
             (trip_id, user_id or "guest", destination, created,
-             json.dumps(plan or {}, default=str)),
+             json.dumps(plan or {}, default=str), run_id or ""),
         )
         return trip_id
+
+    def trip_for_run(self, user_id, run_id):
+        """The trip a user saved from this plan, if any."""
+        rows = self._db.query(
+            "SELECT trip_id FROM saved_trips WHERE user_id = ? AND run_id = ?",
+            (user_id, run_id))
+        return rows[0][0] if rows else None
+
+    def delete_all(self, user_id):
+        self._db.execute(
+            "DELETE FROM saved_trips WHERE user_id = ?", (user_id,))
 
     def list_trips(self, user_id):
         """Trips saved by a user, newest first (metadata only)."""

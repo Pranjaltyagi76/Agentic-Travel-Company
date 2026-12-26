@@ -78,6 +78,13 @@ class RunService:
     def plan(self, run_id):
         return public_plan(self._graph.get_state(run_config(run_id)).values)
 
+    def forget(self, run_id):
+        """Delete a run, its progress and its saved graph state."""
+        delete = getattr(self._graph.checkpointer, "delete_thread", None)
+        if delete:
+            delete(run_id)
+        self.store.delete(run_id)
+
     def ensure_running(self, run_id):
         """Start a worker unless one is already on it; returns its thread."""
         owner = uuid.uuid4().hex
@@ -136,7 +143,7 @@ class _Worker:
         graph_input = None
 
         if snapshot.created_at is None:
-            graph_input = initial_state(run.query)
+            graph_input = initial_state(run.query, run.user_id)
         elif not snapshot.next:
             return APPROVED
         elif "human_agent" in snapshot.next and not state.get("human_decision"):

@@ -6,27 +6,36 @@ A trip goes: POST /api/runs, then GET /api/runs/{id}/stream until its `end`
 event, then POST /api/runs/{id}/decision. After asking for a revision, open
 the stream again.
 
-There are no accounts yet. As in memory/trip_store.py, ids are full random
-uuid4 hex and act as the credential, so don't log them.
+Planning needs a Google sign-in (see backend/accounts.py), and a plan is
+only ever shown to the person who asked for it. Saved trips are the way to
+share one: anyone with a trip's id can read it. Ids are full random uuid4
+hex, so don't log them.
 """
 
 import asyncio
 import json
+import secrets
 import time
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Header, HTTPException, Path, Query, Response
+from fastapi import (
+    Cookie, Depends, FastAPI, Header, HTTPException, Path, Query, Response)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, BeforeValidator, StringConstraints
 
 from agents.revision_agent import MAX_REVISIONS
+from backend.accounts import (
+    LOGIN_COOKIE, LOGIN_SECONDS, SESSION_COOKIE, SESSION_SECONDS,
+    AccountStore, GoogleConfig, SignInFailed, User, google_identity,
+    google_login_url)
+from backend.limits import LimitReached, Limits
 from backend.places import locate_plan
 from backend.run_service import RunService, public_plan
 from backend.run_store import APPROVED, AWAITING_REVIEW, RUNNING
 from config.logging_config import get_logger
-from memory.company_memory import add_trip_memory
+from memory.company_memory import add_trip_memory, forget_user
 
 logger = get_logger(__name__)
 
@@ -38,8 +47,14 @@ PING_SECONDS = 15
 MAX_STREAM_SECONDS = 240
 
 Id = Annotated[str, Path(pattern="^[0-9a-f]{32}$")]
-AccountId = Annotated[
-    str, Header(alias="X-Account-Id", pattern="^[0-9a-f]{32}$")]
+SessionCookie = Annotated[str | None, Cookie(alias=SESSION_COOKIE)]
+
+LIMIT_MESSAGES = {
+    "trips": "You've reached today's limit of new trips.",
+    "changes": "You've reached today's limit of changes.",
+    "everyone": "Planning is paused for everyone until tomorrow: today's "
+                "free AI quota is used up.",
+}
 
 
 # Postgres text can't hold NUL characters.
@@ -67,12 +82,42 @@ def _sse(event, data, event_id=None):
     return f"{prefix}event: {event}\ndata: {data}\n\n"
 
 
-def create_app(service, trips, db):
+def create_app(service, trips, db, google=None, accounts=None, limits=None):
+    google = google or GoogleConfig.from_env()
+    accounts = accounts or AccountStore(db)
+    limits = limits or Limits(db)
 
     app = FastAPI(
         title="AI Travel Company API",
         docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json",
     )
+
+    @app.middleware("http")
+    async def same_site_only(request, call_next):
+        # Besides SameSite cookies: changes must come from the site itself.
+        origin = request.headers.get("origin")
+        if (request.method not in ("GET", "HEAD", "OPTIONS")
+                and origin and origin != google.public_url):
+            return JSONResponse({"detail": "Requests must come from the site"}, 403)
+        return await call_next(request)
+
+    @app.exception_handler(LimitReached)
+    def limit_reached(request, exc):
+        return JSONResponse({
+            "detail": LIMIT_MESSAGES[exc.limit],
+            "limit": exc.limit,
+            "resets_at": exc.resets_at,
+        }, 429)
+
+    def current_user(session: SessionCookie = None):
+        return accounts.user_for(session)
+
+    def signed_in(user: Annotated[User | None, Depends(current_user)]):
+        if user is None:
+            raise HTTPException(401, "Sign in to continue")
+        return user
+
+    Me = Annotated[User, Depends(signed_in)]
 
     @app.exception_handler(RequestValidationError)
     def invalid_request(request, exc):
@@ -81,14 +126,15 @@ def create_app(service, trips, db):
         return JSONResponse(
             {"detail": f"{problem['loc'][-1]}: {problem['msg']}"}, 422)
 
-    def find_run(run_id):
+    def find_run(run_id, user):
         run = service.store.get(run_id)
-        if run is None:
+        # Someone else's plan looks the same as one that doesn't exist.
+        if run is None or run.user_id != user.user_id:
             raise HTTPException(404, "Trip plan not found")
         return run
 
-    def finished_plan(run_id):
-        if find_run(run_id).status not in (AWAITING_REVIEW, APPROVED):
+    def finished_plan(run_id, user):
+        if find_run(run_id, user).status not in (AWAITING_REVIEW, APPROVED):
             raise HTTPException(409, "This trip plan isn't ready yet")
         return service.plan(run_id)
 
@@ -111,16 +157,94 @@ def create_app(service, trips, db):
             return JSONResponse({"status": "database unavailable"}, 503)
         return {"status": "ok"}
 
+    # ── Accounts ──────────────────────────────────────────────────────────
+
+    def cookie(response, name, value, max_age, path="/"):
+        response.set_cookie(
+            name, value, max_age=max_age, path=path, httponly=True,
+            samesite="lax", secure=google.secure)
+
+    @app.get("/api/auth/login")
+    def login(next: str = "/"):
+        """Send the browser to Google; it comes back to /api/auth/callback."""
+        if not google.enabled:
+            raise HTTPException(503, "Sign-in isn't set up on this server")
+        state, verifier = accounts.start_login(next)
+        response = RedirectResponse(
+            google_login_url(google, state, verifier), 302)
+        cookie(response, LOGIN_COOKIE, state, LOGIN_SECONDS, "/api/auth")
+        return response
+
+    @app.get("/api/auth/callback")
+    def callback(state: str = "", code: str = "", error: str = "",
+                 login_state: Annotated[
+                     str | None, Cookie(alias=LOGIN_COOKIE)] = None):
+        def back(path):
+            response = RedirectResponse(path, 303)
+            response.delete_cookie(LOGIN_COOKIE, path="/api/auth")
+            return response
+
+        # The cookie proves this browser started this login.
+        if not (state and login_state
+                and secrets.compare_digest(state, login_state)):
+            return back("/?signin=failed")
+        attempt = accounts.finish_login(state)
+        if error or attempt is None:
+            return back("/?signin=" + ("cancelled" if error else "failed"))
+        verifier, next_path = attempt
+        try:
+            google_sub, email, name = google_identity(google, code, verifier)
+        except SignInFailed as exc:
+            logger.warning("Google sign-in failed: %s", exc)
+            return back("/?signin=failed")
+
+        user_id = accounts.upsert_user(google_sub, email, name)
+        response = back(next_path)
+        cookie(response, SESSION_COOKIE, accounts.new_session(user_id),
+               SESSION_SECONDS)
+        return response
+
+    @app.post("/api/auth/logout", status_code=204)
+    def logout(session: SessionCookie = None):
+        accounts.end_session(session)
+        response = Response(status_code=204)
+        response.delete_cookie(SESSION_COOKIE, path="/")
+        return response
+
+    @app.get("/api/me")
+    def me(user: Annotated[User | None, Depends(current_user)]):
+        """Who is signed in, if anyone, and what they can still do today."""
+        return {
+            "signin_available": google.enabled,
+            "trips_per_day": limits.trips,
+            "user": user and {"name": user.name, "email": user.email},
+            "limits": user and limits.status(user.user_id),
+        }
+
+    @app.delete("/api/me", status_code=204)
+    def delete_me(user: Me):
+        """Delete the account and everything kept for it."""
+        for run_id in service.store.runs_of(user.user_id):
+            service.forget(run_id)
+        trips.delete_all(user.user_id)
+        forget_user(user.user_id)
+        accounts.delete_user(user.user_id)
+        response = Response(status_code=204)
+        response.delete_cookie(SESSION_COOKIE, path="/")
+        return response
+
     # ── Planning ──────────────────────────────────────────────────────────
 
     @app.post("/api/runs", status_code=201)
-    def create_run(body: NewRun):
+    def create_run(body: NewRun, user: Me):
         """Record a trip request. Opening its stream starts the agents."""
-        return {"run_id": service.store.create(body.query), "status": RUNNING}
+        limits.spend(user.user_id, "trip")
+        run_id = service.store.create(body.query, user.user_id)
+        return {"run_id": run_id, "status": RUNNING}
 
     @app.get("/api/runs/{run_id}")
-    def get_run(run_id: Id):
-        run = find_run(run_id)
+    def get_run(run_id: Id, user: Me):
+        run = find_run(run_id, user)
         plan = service.plan(run_id)
         return {
             "run_id": run_id,
@@ -129,12 +253,14 @@ def create_app(service, trips, db):
             "error": run.error,
             "usage": run.usage,
             "revisions_left": MAX_REVISIONS - plan.get("revision_count", 0),
+            "saved_trip_id": trips.trip_for_run(user.user_id, run_id),
             "plan": plan,
         }
 
     @app.get("/api/runs/{run_id}/stream")
     async def stream_run(
         run_id: Id,
+        user: Me,
         after: Annotated[int, Query(ge=0)] = 0,
         last_event_id: Annotated[int, Header(ge=0)] = 0,
     ):
@@ -147,7 +273,7 @@ def create_app(service, trips, db):
         sends Last-Event-ID when it reconnects by itself, so a page that opens
         a new stream passes the last id it saw as `after`.
         """
-        await run_in_threadpool(find_run, run_id)
+        await run_in_threadpool(find_run, run_id, user)
 
         async def events():
             seen = max(after, last_event_id)
@@ -186,51 +312,59 @@ def create_app(service, trips, db):
         )
 
     @app.post("/api/runs/{run_id}/decision")
-    def decide(run_id: Id, body: Decision):
+    def decide(run_id: Id, body: Decision, user: Me):
         """Approve the plan, or ask for changes and open the stream again."""
         approve = body.decision == "approve"
         if not approve and not body.comments:
             raise HTTPException(422, "Say what should change")
 
-        plan = finished_plan(run_id)
+        plan = finished_plan(run_id, user)
         revision = plan.get("revision_count", 0)
         if not approve and revision >= MAX_REVISIONS:
             raise HTTPException(409, "This plan has no revisions left")
 
+        if not approve:
+            limits.spend(user.user_id, "change")
         if not service.store.decide(run_id, {
             "decision": "APPROVED" if approve else "REJECTED",
             "comments": body.comments,
             "revision": revision,
         }):
+            if not approve:
+                limits.refund(user.user_id, "change")
             raise HTTPException(409, "This plan has already been reviewed")
 
         requirements = plan.get("extracted_requirements") or {}
         add_trip_memory(requirements.get("destination"),
-                        requirements.get("budget"), approve, body.comments)
+                        requirements.get("budget"), approve, body.comments,
+                        user.user_id)
 
         if approve:
             # No agents left to run, so finish now instead of via the stream.
             worker = service.ensure_running(run_id)
             if worker:
                 worker.join(timeout=30)
-        return {"run_id": run_id, "status": find_run(run_id).status}
+        return {"run_id": run_id, "status": find_run(run_id, user).status}
 
     @app.post("/api/runs/{run_id}/retry")
-    def retry(run_id: Id):
+    def retry(run_id: Id, user: Me):
         """Let a failed run continue; open the stream again afterwards."""
-        find_run(run_id)
+        find_run(run_id, user)
+        # Free for the person, but the AI calls still count for everyone.
+        limits.spend(user.user_id, "retry")
         if not service.store.retry(run_id):
+            limits.refund(user.user_id, "retry")
             raise HTTPException(409, "Only a failed run can be retried")
         return {"run_id": run_id, "status": RUNNING}
 
     @app.get("/api/runs/{run_id}/pdf")
-    def run_pdf(run_id: Id):
-        return pdf(finished_plan(run_id))
+    def run_pdf(run_id: Id, user: Me):
+        return pdf(finished_plan(run_id, user))
 
     @app.get("/api/runs/{run_id}/map")
-    def run_map(run_id: Id):
+    def run_map(run_id: Id, user: Me):
         """Places to show on a map. If `complete` is false, ask again."""
-        return locate_plan(finished_plan(run_id))
+        return locate_plan(finished_plan(run_id, user))
 
     # ── Saved trips ───────────────────────────────────────────────────────
 
@@ -241,13 +375,14 @@ def create_app(service, trips, db):
         return public_plan(plan)
 
     @app.post("/api/trips", status_code=201)
-    def save_trip(body: NewTrip, account_id: AccountId):
-        plan = finished_plan(body.run_id)
-        return {"trip_id": trips.save_trip(account_id, plan)}
+    def save_trip(body: NewTrip, user: Me):
+        """Save a plan as a trip; saving the same plan again keeps one."""
+        plan = finished_plan(body.run_id, user)
+        return {"trip_id": trips.save_trip(user.user_id, plan, body.run_id)}
 
     @app.get("/api/trips")
-    def list_trips(account_id: AccountId):
-        return trips.list_trips(account_id)
+    def list_trips(user: Me):
+        return trips.list_trips(user.user_id)
 
     @app.get("/api/trips/{trip_id}")
     def get_trip(trip_id: Id):
@@ -263,8 +398,8 @@ def create_app(service, trips, db):
         return locate_plan(find_trip(trip_id))
 
     @app.delete("/api/trips/{trip_id}", status_code=204)
-    def delete_trip(trip_id: Id, account_id: AccountId):
-        if not trips.delete_trip(trip_id, account_id):
+    def delete_trip(trip_id: Id, user: Me):
+        if not trips.delete_trip(trip_id, user.user_id):
             raise HTTPException(404, "Saved trip not found")
 
     return app

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { forgetSaved, hasAccount } from "@/lib/account";
+import { useMe } from "@/lib/account";
 import { deleteTrip, listTrips } from "@/lib/api";
 import type { SavedTrip } from "@/lib/types";
 
@@ -24,12 +24,12 @@ export function SavedTrips() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const signedIn = !!useMe()?.user;
 
   useEffect(() => {
-    // Someone who never saved a trip has nothing to load.
-    if (!hasAccount()) return;
+    if (!signedIn) return;
     listTrips().then(setTrips, () => setFailed(true));
-  }, []);
+  }, [signedIn]);
 
   async function remove(trip: SavedTrip) {
     if (busy) return;
@@ -42,7 +42,6 @@ export function SavedTrips() {
       setBusy(false);
       return;
     }
-    forgetSaved(trip.trip_id);
     setTrips((all) => all?.filter((t) => t.trip_id !== trip.trip_id) ?? null);
     setConfirming("");
     setBusy(false);
@@ -57,7 +56,7 @@ export function SavedTrips() {
       </section>
     );
   }
-  if (!trips?.length) return null;
+  if (!signedIn || !trips?.length) return null;
 
   return (
     <section className={styles.trips} id="trips" aria-labelledby="trips-title">
@@ -99,8 +98,7 @@ export function SavedTrips() {
         </p>
       )}
       <p className={styles.quiet}>
-        Saved in this browser. Clearing its data removes this list, but the trips
-        stay open to anyone with their links.
+        Anyone with a trip’s link can see it. Only you can delete it.
       </p>
     </section>
   );

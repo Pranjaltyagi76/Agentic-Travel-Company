@@ -29,11 +29,13 @@ def memory_agent(state):
     if not destination:
         destination = extract_requirements(user_query).get("destination")
 
-    all_trips = load_memory()
+    # Only this person's own past trips.
+    user_id = state.get("user_id") or ""
+    all_trips = load_memory(user_id)
 
     # Exact-destination history is kept for the planner's destination_history.
     history = (
-        get_destination_history(destination)
+        get_destination_history(destination, user_id)
         if destination
         else []
     )
