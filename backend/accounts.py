@@ -6,9 +6,9 @@ swaps the code for the person's Google id, email and name. It then sets a
 session cookie: a random token whose hash is stored, so a database leak
 doesn't hand out sessions, and signing out ends it at once.
 
-Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and PUBLIC_URL (the site's address,
-http://localhost:3000 locally). Google must list PUBLIC_URL/api/auth/callback
-as an authorised redirect URI.
+Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and PUBLIC_URL (the site's address:
+http://localhost:3000 locally, and on Vercel the production domain unless set).
+Google must list PUBLIC_URL/api/auth/callback as an authorised redirect URI.
 """
 
 import base64
@@ -52,11 +52,13 @@ class GoogleConfig:
 
     @classmethod
     def from_env(cls):
+        # Vercel names the production domain, without the scheme.
+        domain = os.getenv("VERCEL_PROJECT_PRODUCTION_URL")
+        default = f"https://{domain}" if domain else "http://localhost:3000"
         return cls(
             client_id=(os.getenv("GOOGLE_CLIENT_ID") or "").strip(),
             client_secret=(os.getenv("GOOGLE_CLIENT_SECRET") or "").strip(),
-            public_url=(os.getenv("PUBLIC_URL") or "http://localhost:3000")
-            .strip().rstrip("/"),
+            public_url=(os.getenv("PUBLIC_URL") or default).strip().rstrip("/"),
         )
 
     @property
@@ -214,6 +216,12 @@ class AccountStore:
     def end_session(self, token):
         self._db.execute(
             "DELETE FROM sessions WHERE token_hash = ?", (_hash(token or ""),))
+
+    def prune(self):
+        """Forget sessions and login attempts that have run out."""
+        now = time.time()
+        return (self._db.execute("DELETE FROM sessions WHERE expires_at < ?", (now,))
+                + self._db.execute("DELETE FROM logins WHERE expires_at < ?", (now,)))
 
     def delete_user(self, user_id):
         self._db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))

@@ -8,24 +8,25 @@
 
 <br/>
 
-[![Live Demo](https://img.shields.io/badge/▶_Live_Demo-Streamlit_Cloud-FF4B4B?logo=streamlit&logoColor=white)](https://agentic-travel-company-pranjaltyagi.streamlit.app/)
+[![Live Demo](https://img.shields.io/badge/▶_Live_Demo-Vercel-000000?logo=vercel&logoColor=white)](https://ai-travel-company-flame.vercel.app)
 
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![LangGraph](https://img.shields.io/badge/LangGraph-0.6-1C3C3C?logo=langchain&logoColor=white)](https://langchain-ai.github.io/langgraph/)
 [![Groq](https://img.shields.io/badge/Groq-GPT--OSS_120B-F55036?logo=meta&logoColor=white)](https://groq.com/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.46-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![Tests](https://img.shields.io/badge/tests-236_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Tests](https://img.shields.io/badge/tests-234_passing-4c1?logo=pytest&logoColor=white)](#-testing--ci)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
-[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
+[![Neon](https://img.shields.io/badge/Postgres-Neon-00E599?logo=postgresql&logoColor=white)](https://neon.com/)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 </div>
 
 ---
 
-> **🎬 Live demo:** **[agentic-travel-company-pranjaltyagi.streamlit.app](https://agentic-travel-company-pranjaltyagi.streamlit.app/)**
+> **🎬 Live demo:** **[ai-travel-company-flame.vercel.app](https://ai-travel-company-flame.vercel.app)**
 >
-> Try a query like *"Trip to Goa for 5 days under 40k"* and watch the agents work.
+> Sign in with Google, try a request like *"Trip to Goa for 5 days under 40k"* and watch the agents work. Everyone gets 3 trips a day.
 
 <!-- To add an animated walkthrough: record a short GIF (e.g. with ScreenToGif
      or LICEcap), save it as docs/demo.gif, and restore this block:
@@ -46,7 +47,7 @@ Most "AI travel planner" demos are a single prompt in a loop. This is a **statef
 - 🛡️ **Guardrails** — every LLM/tool output is **Pydantic-validated**, with automatic **JSON-retry** and a **model fallback** on rate limits.
 - 📊 **Observability** — per-run **token & cost tracking**; optional LangSmith tracing.
 
-Built, hardened, and covered by **236 automated tests** with CI and a Dockerfile.
+Built, hardened, and covered by **234 automated tests** with CI, and runs entirely on free tiers (Vercel, Neon, Groq).
 
 ---
 
@@ -111,10 +112,12 @@ flowchart TD
 **Orchestration:** LangGraph · LangChain
 **LLM:** Groq — GPT-OSS 120B for reasoning, GPT-OSS 20B for extraction (each falls back to the other)
 **Data APIs:** Tavily (search) · OpenWeather · Nominatim/Geopy
-**UI:** Streamlit · Folium · Matplotlib
+**Website:** Next.js · React · Leaflet
+**Backend:** FastAPI with server-sent events
 **Persistence:** Postgres / Neon (checkpoints, cache, trips, memory), with SQLite files as the local default
 **Validation & Docs:** Pydantic · ReportLab (PDF)
-**Quality:** Pytest · GitHub Actions · Docker
+**Quality:** Pytest · Vitest · GitHub Actions
+**Hosting:** Vercel (website, backend and a daily clean-up job) · Neon Postgres
 
 ---
 
@@ -125,7 +128,7 @@ flowchart TD
 git clone https://github.com/Pranjaltyagi76/Agentic-Travel-Company.git
 cd Agentic-Travel-Company
 python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 ### 2. Configure keys
@@ -140,30 +143,14 @@ Fill in `.env` (free tiers available for all):
 | `TAVILY_API_KEY` | Web search | ✅ |
 | `OPENWEATHER_API_KEY` | Weather | ✅ |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in on the website | For the website |
-| `PUBLIC_URL` | The website's address (default `http://localhost:3000`) | For deployment |
+| `DATABASE_URL` | Neon Postgres connection string | For deployment |
+| `PUBLIC_URL` | The website's address (default `http://localhost:3000`; on Vercel, the production address) | Optional |
+| `CRON_SECRET` | Protects the daily clean-up job | For deployment |
 
 ### 3. Run
-```bash
-streamlit run frontend.py
-```
 
-### 🗄️ Database (needed for deployment)
-
-Paused runs, the tool cache, saved trips and trip memory go to Postgres when
-`DATABASE_URL` is set. Create a free project at [neon.com](https://neon.com),
-copy its **pooled** connection string and add it to `.env`:
-
-```bash
-DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
-```
-
-Tables are created on first start. Without it, the app uses local SQLite files.
-
-### 🖥️ Website (in development)
-
-The Next.js site that will replace the Streamlit app. It needs Node 20.9 or
-newer. Start the backend and the site in two terminals, then open
-`http://localhost:3000`:
+Start the backend and the website in two terminals (the website needs Node
+20.9 or newer), then open `http://localhost:3000`:
 
 ```bash
 uvicorn backend.main:app --no-access-log
@@ -179,12 +166,28 @@ Sign in with Google, describe a trip, watch the agents work on it, then
 approve the plan or ask for changes. An approved plan can be saved to your
 trips, shared as a read-only link, or downloaded as a PDF.
 
+### 🗄️ Database (needed for deployment)
+
+Paused runs, the tool cache, saved trips and trip memory go to Postgres when
+`DATABASE_URL` is set. Create a free project at [neon.com](https://neon.com),
+copy its **pooled** connection string and add it to `.env`:
+
+```bash
+DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
+```
+
+Tables are created on first start. Without it, the app uses local SQLite files.
+
+### 🔐 Google sign-in
+
 **Google sign-in.** In the [Google Cloud console](https://console.cloud.google.com/auth/clients),
 create an OAuth client of type *Web application* with the authorised redirect
 URI `PUBLIC_URL/api/auth/callback` (locally,
 `http://localhost:3000/api/auth/callback`), and put its id and secret in
 `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without them the site
-works for shared links only and says sign-in isn't available.
+works for shared links only and says sign-in isn't available. To let
+anyone sign in, add a privacy policy link (the site has one at `/privacy`) on
+the consent screen's Branding page and publish the app.
 
 The site sends `/api` requests to `http://127.0.0.1:8000`. Set `BACKEND_URL`
 to use a backend elsewhere.
@@ -228,20 +231,43 @@ requests a day per model); when that runs low, new trips pause for everyone.
 Over a limit, the API answers 429 with `limit` (`trips`, `changes` or
 `everyone`) and `resets_at`. Days start at midnight UTC, 5:30 am in India.
 
-### 🐳 Or with Docker
-```bash
-docker build -t ai-travel-company .
-docker run --env-file .env -v travel-data:/data -p 8501:8501 ai-travel-company
-```
+### ▲ Deploy to Vercel
 
-The image runs as an unprivileged user and ships a healthcheck on Streamlit's
-`/_stcore/health`.
+The website and the backend deploy together as one Vercel project, using
+[Vercel Services](https://vercel.com/docs/services) (`vercel.json`): `/api`
+goes to the FastAPI backend, everything else to the Next.js site. Functions
+run in `iad1`, next to a Neon database in AWS us-east-1. All of it fits the
+free Hobby plan.
 
-> **Set `DATABASE_URL`, or mount the volume.** Without a database, all mutable state — checkpoints, tool cache, saved
-> trips, company memory, logs — lives under `DATA_DIR` (`/data` in the image).
-> Without a volume it goes to the container's writable layer and every saved
-> trip and paused run is discarded on restart. Locally `DATA_DIR` defaults to
-> the project root, so nothing changes for development.
+1. Create a Neon database and put its **pooled** connection string in `.env`
+   as `DATABASE_URL`.
+2. Install the [Vercel CLI](https://vercel.com/docs/cli), then link the project
+   and set its framework to *Services*:
+   ```bash
+   npx vercel login
+   npx vercel link
+   npx vercel project update <project-name> --framework services
+   ```
+3. Copy the settings from `.env` to Vercel. The script also makes a
+   `CRON_SECRET` if you don't have one, and never prints the values:
+   ```bash
+   python scripts/push_env_to_vercel.py
+   ```
+4. Add `https://<your-domain>/api/auth/callback` as a redirect URI on your
+   Google OAuth client.
+5. Deploy:
+   ```bash
+   npx vercel deploy --prod
+   ```
+   Or run `npx vercel git connect` once, so every push to `main` deploys.
+
+Once a day, at 3 am India time, Vercel calls `/api/cron/cleanup`, which
+deletes plans older than 30 days, expired sign-ins and old usage counts. It
+needs `CRON_SECRET` and refuses other callers.
+
+On Vercel the backend writes only to `/tmp`, so it needs `DATABASE_URL` and
+won't start without it. Locally, without a database, everything lives in
+SQLite files under `DATA_DIR` (the project folder by default).
 
 ---
 
@@ -251,7 +277,7 @@ The image runs as an unprivileged user and ships a healthcheck on Streamlit's
 pytest
 ```
 
-**204 backend tests**, with no external network or API keys, covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, LLM calls per trip, caching, semantic memory, saved trips, the HTTP API, Google sign-in (with Google faked), private plans, daily limits, deleting an account, resuming cut-off runs, map lookups, offer checks and PDF export. Every push runs them via **GitHub Actions**.
+**202 backend tests**, with no external network or API keys, covering state reducers, the parallel graph wiring, HITL interrupt/resume, the revision loop, output guardrails, LLM calls per trip, caching, semantic memory, saved trips, the HTTP API, Google sign-in (with Google faked), private plans, daily limits, deleting an account, resuming cut-off runs, map lookups, offer checks and PDF export. Every push runs them via **GitHub Actions**.
 
 The website has 32 tests of its own (`npm test` in `web/`) covering live progress, reconnecting, review, saving, sharing, the map, signing in, limits, the account page and error states.
 
@@ -268,20 +294,19 @@ ai-travel-company/
 ├── graph/           # LangGraph workflow + runner (streaming, interrupt/resume)
 ├── state/           # Typed CompanyState + merge reducers
 ├── memory/          # Checkpoints, semantic memory, saved-trip store
-├── ui/              # Map, metrics panel, PDF export
-├── backend/         # FastAPI: live progress stream, resumable runs, saved trips, map places
+├── backend/         # FastAPI: live progress stream, resumable runs, accounts, limits, PDF export
 ├── config/          # LLM (+ fallback), database, settings, paths (DATA_DIR), metrics, logging
-├── tests/           # 204 pytest tests
+├── tests/           # 202 pytest tests
+├── scripts/         # push_env_to_vercel.py
 ├── web/             # Next.js website (own tests alongside the code)
-├── frontend.py      # Streamlit app
-├── Dockerfile · .github/workflows/ci.yml
+├── vercel.json · .github/workflows/ci.yml
 ```
 
 ---
 
 ## 🔑 Accounts & access
 
-**The website** uses Google sign-in (OAuth with PKCE, handled by the
+The website uses Google sign-in (OAuth with PKCE, handled by the
 backend). The session is an `HttpOnly`, `SameSite=Lax` cookie; the database
 keeps only a hash of it, and signing out ends it at once. Requests that
 change anything must come from the site's own origin.
@@ -294,10 +319,6 @@ change anything must come from the site's own origin.
 - Deleting your account removes your plans, their saved progress, your saved
   trips and your trip memory.
 
-**The Streamlit app** still has no login while it's being retired. It mints a
-random account key per browser that scopes saved trips, and each saved trip
-has a separate share id. Anyone holding a key has full access to it.
-
 ---
 
 ## 🗺️ Roadmap
@@ -305,7 +326,7 @@ has a separate share id. Anyone holding a key has full access to it.
 - [ ] Live flight & hotel inventory + FX conversion
 - [ ] Embedding-based vector memory (drop-in behind `retrieve_similar`)
 - [x] Real authentication for accounts on the website (Google sign-in)
-- [ ] Modularize the Streamlit UI
+- [x] Replace the Streamlit app with a Next.js website on Vercel
 
 ---
 

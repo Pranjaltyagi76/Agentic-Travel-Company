@@ -2,12 +2,13 @@
 
 The graph is compiled with `interrupt_before=["human_agent"]`, so a run
 executes every research/review agent, then PAUSES before the human step.
-The Streamlit
-frontend (the API in backend/ drives the graph itself):
+The API in
+backend/ drives the graph itself; these helpers serve scripts such as
+eval/run_eval.py:
 
-    1. calls start_planning(...)      -> runs up to the pause, returns the plan
-    2. shows the plan + Approve/Reject
-    3. calls submit_human_decision(...) -> resumes the graph to completion
+    1. start_planning(...)          -> runs up to the pause, returns the plan
+    2. look at the plan
+    3. submit_human_decision(...)   -> resumes the graph to completion
 
 State is persisted by the checkpointer (see memory/checkpoints.py), keyed by
 thread_id, so a paused run outlives this process and can be resumed by another.

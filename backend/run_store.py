@@ -69,6 +69,12 @@ class RunStore:
         )
         return run_id
 
+    def older_than(self, seconds, limit):
+        """Ids of runs created over `seconds` ago, oldest first."""
+        return [row[0] for row in self._db.query(
+            "SELECT run_id FROM runs WHERE created_at < ? "
+            "ORDER BY created_at LIMIT ?", (time.time() - seconds, limit))]
+
     def runs_of(self, user_id):
         return [row[0] for row in self._db.query(
             "SELECT run_id FROM runs WHERE user_id = ?", (user_id,))]

@@ -229,9 +229,9 @@ def test_memory_is_kept_per_person(db):
     memory = CompanyMemory(db)
     memory.add("Goa", 40000, True, "loved it", "asha")
     memory.add("Bali", 90000, False, "too far", "ravi")
-    memory.add("Goa", 30000, True, "streamlit", "")
+    memory.add("Goa", 30000, True, "no account", "")
     assert [t["comments"] for t in memory.load(user_id="asha")] == ["loved it"]
-    assert [t["comments"] for t in memory.load("Goa", "")] == ["streamlit"]
+    assert [t["comments"] for t in memory.load("Goa", "")] == ["no account"]
     memory.forget("asha")
     assert memory.load(user_id="asha") == []
     assert len(memory.load(user_id="ravi")) == 1
@@ -251,3 +251,32 @@ def test_sessions_end_and_expire(db, monkeypatch):
     monkeypatch.setattr(accounts_module.time, "time",
                         lambda: 4_000_000_000.0)
     assert store.user_for(old) is None
+
+
+def test_daily_cleanup(site, client, monkeypatch):
+    import backend.main as main
+
+    run_id = start(client)
+    read_stream(client, run_id)
+    anyone = site.browser()
+    assert anyone.get("/api/cron/cleanup").status_code == 401   # no secret set
+    monkeypatch.setenv("CRON_SECRET", "s" * 32)
+    assert anyone.get("/api/cron/cleanup").status_code == 401
+    assert anyone.get("/api/cron/cleanup", headers={
+        "Authorization": "Bearer wrong"}).status_code == 401
+
+    ok = {"Authorization": "Bearer " + "s" * 32}
+    assert anyone.get("/api/cron/cleanup", headers=ok).json()["plans"] == 0
+    monkeypatch.setattr(main, "KEEP_RUNS_DAYS", -1)       # everything is old
+    assert anyone.get("/api/cron/cleanup", headers=ok).json()["plans"] == 1
+    assert site.service.store.get(run_id) is None
+    assert client.get(f"/api/runs/{run_id}").status_code == 404
+
+
+def test_vercel_defaults(monkeypatch):
+    monkeypatch.setenv("VERCEL_PROJECT_PRODUCTION_URL", "trips.example.app")
+    monkeypatch.delenv("PUBLIC_URL", raising=False)
+    google = GoogleConfig.from_env()
+    assert google.public_url == "https://trips.example.app"
+    assert google.redirect_uri == "https://trips.example.app/api/auth/callback"
+    assert google.secure

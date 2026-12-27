@@ -29,7 +29,7 @@ class CompanyMemory:
                 "id TEXT PRIMARY KEY, created_at DOUBLE PRECISION, "
                 "destination TEXT, entry_json TEXT)")
             # Whose trip it was: recall only ever uses a person's own trips.
-            # The Streamlit app has no accounts and uses "".
+            # Trips from before accounts, and from scripts, have "".
             add_column(conn, "company_memory", "user_id", "TEXT DEFAULT ''")
         db.setup(create)
 

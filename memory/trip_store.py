@@ -1,13 +1,9 @@
 """Persistent store for saved/shareable trips.
 
-There is no authentication. Access is capability-based instead: both the
-account id and the share id are full random uuid4 hex, so neither can be
-guessed or enumerated by someone who wasn't given it. Anyone holding a share
-id can load that one plan (get_trip); only the holder of the account id can
-list or delete the trips saved under it.
-
-Because the ids ARE the credential, treat them like one: never log them, and
-never render someone else's.
+Trips are saved under the signed-in person's user id (see backend/accounts.py).
+The trip id is full random uuid4 hex, so it can't be guessed: anyone holding
+it can load that one plan (get_trip), and only its owner can list or delete
+it. The trip id is what a share link carries, so never log it.
 """
 
 import json

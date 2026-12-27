@@ -33,7 +33,7 @@ def test_get_run_state_returns_values(monkeypatch):
 
 
 def test_revising_without_streaming(stub_agents, monkeypatch):
-    """The Streamlit app resumes with invoke(), where nothing reads the
+    """The evaluation script resumes with invoke(), where nothing reads the
     progress that the revision agent reports."""
     monkeypatch.setattr(runner, "travel_graph", graph.compile(
         checkpointer=MemorySaver(), interrupt_before=["human_agent"]))

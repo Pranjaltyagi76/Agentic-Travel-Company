@@ -1,0 +1,71 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import styles from "./page.module.css";
+
+export const metadata: Metadata = {
+  title: "Privacy | AI Travel Company",
+  description: "What AI Travel Company keeps about you, who it shares it with, and how to delete it.",
+};
+
+export default function Privacy() {
+  return (
+    <article className={styles.page}>
+      <h1>Privacy</h1>
+      <p className={styles.updated}>Last updated 27 December 2026</p>
+
+      <h2>What we keep</h2>
+      <ul>
+        <li>
+          When you sign in with Google: your name, email address and Google
+          account id. We don’t get your password or anything else from your
+          Google account.
+        </li>
+        <li>Your trip requests, the plans we make for them and the changes you ask for.</li>
+        <li>Trips you save, and whether you approved past plans, so later plans can suit you better.</li>
+        <li>How many trips and changes you’ve used today, for the daily limits.</li>
+      </ul>
+
+      <h2>Who else sees it</h2>
+      <p>
+        To make a plan, the details of your trip go to the services that do the
+        work: Groq (the AI that writes the plan), Tavily (web search for
+        flights, hotels and offers), OpenWeather (weather) and OpenStreetMap’s
+        Nominatim (places on the map). We don’t send them your name or email.
+        The site runs on Vercel and the data is stored with Neon. We don’t sell
+        your data or show ads.
+      </p>
+
+      <h2>Cookies</h2>
+      <p>
+        One cookie keeps you signed in, for up to 30 days. A second one lasts
+        only while you sign in. There are no tracking or advertising cookies.
+      </p>
+
+      <h2>Shared links</h2>
+      <p>
+        When you share a saved trip, anyone with its link can see that trip
+        plan. They can’t see your name, your email or your other trips.
+      </p>
+
+      <h2>How long we keep it</h2>
+      <p>
+        Plans are deleted 30 days after you ask for them. Saved trips stay until
+        you delete them. Daily usage counts are deleted after 30 days.
+      </p>
+
+      <h2>Deleting your data</h2>
+      <p>
+        On <Link href="/account">your account</Link> page you can delete your
+        account at any time. That deletes your plans, saved trips and the
+        history we keep for you, and shared links stop working.
+      </p>
+
+      <h2>Questions</h2>
+      <p>
+        Ask on the project’s{" "}
+        <a href="https://github.com/Pranjaltyagi76/Agentic-Travel-Company/issues">GitHub page</a>.
+      </p>
+    </article>
+  );
+}

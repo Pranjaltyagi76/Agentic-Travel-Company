@@ -1,0 +1,28 @@
+.page {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 42rem;
+  padding-block: var(--space-6);
+}
+
+.page h1 {
+  font-size: var(--text-sign);
+  line-height: 1.1;
+}
+
+.page h2 {
+  margin-top: var(--space-4);
+  font-size: var(--text-title);
+}
+
+.page ul {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+
+.updated {
+  color: var(--muted);
+  font-size: var(--text-small);
+}

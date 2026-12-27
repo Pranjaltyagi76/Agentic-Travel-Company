@@ -1,0 +1,24 @@
+# Never upload secrets or local data.
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+logs/
+travel_plans/
+data/
+
+# Rebuilt on Vercel.
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+web/node_modules/
+web/.next/
+
+# Not needed to run the site.
+.claude/
+.github/
+Context/
+eval/
+tests/

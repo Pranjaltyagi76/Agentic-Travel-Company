@@ -3,7 +3,7 @@
 import zlib
 import re
 
-from ui.pdf_export import build_travel_pdf, pdf_filename
+from backend.pdf_export import build_travel_pdf, pdf_filename
 
 
 _FULL_STATE = {
@@ -91,7 +91,7 @@ def test_filename_is_safe():
 
 
 def test_text_the_fonts_cant_draw_is_swapped():
-    from ui.pdf_export import _clean
+    from backend.pdf_export import _clean
     assert _clean("street\u2011food for \u20b9500") == "street-food for Rs 500"
     assert _clean("Café – “quoted” · 5…") == "Café – “quoted” · 5…"
     assert _clean("Mahal \u0939\u0935\u093e") == "Mahal "

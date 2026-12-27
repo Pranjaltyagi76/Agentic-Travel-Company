@@ -95,6 +95,11 @@ class Limits:
             self._give_back(user_id, own, 1)
         self._give_back(EVERYONE, "ai_calls", COSTS[action])
 
+    def prune(self, keep_days=30):
+        """Drop usage older than `keep_days`."""
+        first = (self._now().date() - timedelta(days=keep_days)).isoformat()
+        return self._db.execute("DELETE FROM usage_days WHERE day < ?", (first,))
+
     def status(self, user_id):
         trips, changes, _ = self._used(user_id)
         calls = self._used(EVERYONE)[2]

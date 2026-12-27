@@ -1,18 +1,12 @@
 """Where the app keeps its mutable state.
 
-Everything that survives a run — checkpoints, the tool cache, saved trips,
-company memory, logs, exported plans — lives under one directory so a
-container can mount a single volume and keep it all. Defaults to the project
-root, which preserves the original layout for local development.
+Without DATABASE_URL, everything that survives a run — checkpoints, the
+tool cache, saved trips, company memory — is kept in SQLite files under one
+directory, with the logs. That's for local development; it defaults to the
+project root, and DATA_DIR moves it.
 
-With DATABASE_URL set, all of these except logs and exported plans live in
+With DATABASE_URL set, as on Vercel, all of it except the logs lives in
 Postgres instead (see config/database.py) and these files go unused.
-
-Set DATA_DIR to relocate:
-
-    docker run -v travel-data:/data -e DATA_DIR=/data ...
-
-Without it, a container restart discards every saved trip and paused run.
 """
 
 import os
@@ -25,8 +19,10 @@ _PROJECT_ROOT = os.path.dirname(
     os.path.dirname(os.path.abspath(__file__))
 )
 
+# On Vercel only /tmp is writable. Everything that matters is in Postgres
+# there, so this holds nothing but scratch files.
 DATA_DIR = os.path.abspath(
-    os.getenv("DATA_DIR") or _PROJECT_ROOT
+    os.getenv("DATA_DIR") or ("/tmp" if os.getenv("VERCEL") else _PROJECT_ROOT)
 )
 
 
@@ -53,4 +49,3 @@ TRIPS_DB = data_path("trips.sqlite")
 COMPANY_MEMORY_DB = data_path("company_memory.sqlite")
 RUNS_DB = data_path("runs.sqlite")
 LOG_DIR = data_path("logs")
-TRAVEL_PLANS_DIR = data_path("travel_plans")

@@ -35,6 +35,9 @@ export default function Layout({ children }: { children: ReactNode }) {
             <AccountLink />
           </header>
           <main className={styles.main}>{children}</main>
+          <footer className={styles.footer}>
+            <Link href="/privacy">Privacy</Link>
+          </footer>
         </AccountProvider>
       </body>
     </html>

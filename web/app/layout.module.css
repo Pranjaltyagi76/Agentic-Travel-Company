@@ -1,5 +1,6 @@
 .header,
-.main {
+.main,
+.footer {
   width: min(72rem, 100%);
   margin-inline: auto;
   padding-inline: var(--space-4);
@@ -27,4 +28,10 @@
 
 .main {
   padding-bottom: var(--space-7);
+}
+
+.footer {
+  padding-block: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-small);
 }

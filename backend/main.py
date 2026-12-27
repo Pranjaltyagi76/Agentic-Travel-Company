@@ -14,12 +14,14 @@ hex, so don't log them.
 
 import asyncio
 import json
+import os
 import secrets
 import time
 from typing import Annotated, Literal
 
 from fastapi import (
-    Cookie, Depends, FastAPI, Header, HTTPException, Path, Query, Response)
+    Cookie, Depends, FastAPI, Header, HTTPException, Path, Query, Request,
+    Response)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
@@ -41,6 +43,10 @@ logger = get_logger(__name__)
 
 POLL_SECONDS = 0.5
 PING_SECONDS = 15
+
+# Plans are kept this long; saved trips are copies and stay until deleted.
+KEEP_RUNS_DAYS = 30
+CLEANUP_BATCH = 200
 
 # End the stream before Vercel's 300-second limit does. The browser reconnects
 # by itself and continues after the last event it saw.
@@ -140,7 +146,7 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
 
     def pdf(plan):
         # Imported here because it is slow to load and rarely needed.
-        from ui.pdf_export import build_travel_pdf, pdf_filename
+        from backend.pdf_export import build_travel_pdf, pdf_filename
 
         return Response(
             build_travel_pdf(plan), media_type="application/pdf",
@@ -402,10 +408,42 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         if not trips.delete_trip(trip_id, user.user_id):
             raise HTTPException(404, "Saved trip not found")
 
+    # ── Housekeeping ──────────────────────────────────────────────────────
+
+    @app.get("/api/cron/cleanup", include_in_schema=False)
+    def cleanup(request: Request):
+        """Delete old plans and expired data. Vercel calls this once a day."""
+        secret = os.getenv("CRON_SECRET") or ""
+        sent = request.headers.get("authorization") or ""
+        if not secret or not secrets.compare_digest(sent, f"Bearer {secret}"):
+            raise HTTPException(401, "Not allowed")
+
+        old = service.store.older_than(KEEP_RUNS_DAYS * 86400, CLEANUP_BATCH)
+        for run_id in old:
+            service.forget(run_id)
+        removed = {
+            "plans": len(old),
+            "sessions": accounts.prune(),
+            "usage_days": limits.prune(),
+            "cache": purge_cache(),
+        }
+        logger.info("Cleanup removed %s", removed)
+        return removed
+
     return app
 
 
+def purge_cache():
+    from tools.cache import cache
+
+    return cache.purge_expired() or 0
+
+
 def _default_app():
+    if os.getenv("VERCEL") and not os.getenv("DATABASE_URL"):
+        # Local files don't last on Vercel: every plan would be lost.
+        raise RuntimeError("Set DATABASE_URL in the Vercel project's settings")
+
     from config.database import open_database
     from config.paths import RUNS_DB
     from graph.workflow import travel_graph
