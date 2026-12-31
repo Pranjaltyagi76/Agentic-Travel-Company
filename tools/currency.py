@@ -33,12 +33,20 @@ PER_RUPEE = {
 }
 
 
-def _amount(value):
-    """The first number in a price; the lower end of a range."""
+def first_number(value):
+    """The first number in a price or rating; the lower end of a range."""
     if isinstance(value, (int, float)):
         return value
     found = re.search(r"\d[\d,]*(\.\d+)?", str(value or ""))
     return float(found.group().replace(",", "")) if found else 0
+
+
+def is_in(value, text):
+    """Whether a number really is somewhere in the text it was copied from."""
+    number = first_number(value)
+    return bool(number) and any(
+        first_number(found) == number
+        for found in re.findall(r"\d[\d,]*(?:\.\d+)?", text))
 
 
 def in_rupees(rows, field, lowest, highest):
@@ -54,7 +62,7 @@ def in_rupees(rows, field, lowest, highest):
             continue
         currency = str(row.get("currency") or "").strip().upper()
         rate = PER_RUPEE.get(currency)
-        price = round(_amount(row.get(field)) / rate) if rate else 0
+        price = round(first_number(row.get(field)) / rate) if rate else 0
         if lowest <= price <= highest:
             kept.append({**row, field: price})
         else:

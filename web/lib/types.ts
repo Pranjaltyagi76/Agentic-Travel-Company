@@ -38,7 +38,10 @@ export type Hotel = {
   hotel_name: string;
   location: string;
   price_per_night: number;
+  /** The AI's own guess, because the pages it read didn't say. */
+  price_estimated?: boolean;
   rating: number;
+  rating_estimated?: boolean;
 };
 
 export type Visa = {

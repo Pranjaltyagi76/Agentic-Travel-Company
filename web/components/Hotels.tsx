@@ -14,6 +14,10 @@ export function Hotels({ plan, state }: { plan: Plan; state: PartState }) {
   const { hotel_options: hotels, extracted_requirements: trip } = plan;
   const { nights, rooms } = party(trip);
   const chosen = hotelInTotal(plan);
+  // When everything is an estimate, the line above the hotels already says so.
+  const estimates = plan.hotel_source !== "LLM" && hotels?.some(
+    (hotel) => (hotel.price_estimated && hotel.price_per_night > 0) || (hotel.rating_estimated && hotel.rating > 0),
+  );
   return (
     <Part
       title="Hotels"
@@ -32,6 +36,7 @@ export function Hotels({ plan, state }: { plan: Plan; state: PartState }) {
         <>
           {!plan.hotel_verified && (
             <Origin source={plan.hotel_source} what="prices and ratings">
+              {estimates && "“AI estimate” marks what the pages we found didn’t give. "}
               We haven’t checked whether rooms are free.
             </Origin>
           )}
@@ -48,12 +53,13 @@ export function Hotels({ plan, state }: { plan: Plan; state: PartState }) {
                         {hotel.location}
                       </p>
                     )}
-                    {hotel.rating > 0 ? <Rating of={hotel.rating} /> : <p className={styles.small}>No rating found</p>}
+                    {hotel.rating > 0 ? <Rating of={hotel.rating} estimated={hotel.rating_estimated} /> : <p className={styles.small}>No rating found</p>}
                   </div>
                   <div className={styles.price}>
                     {hotel.price_per_night > 0 ? (
                       <p>
-                        <strong>{money(hotel.price_per_night)}</strong> a night
+                        <strong>{money(hotel.price_per_night)}</strong> a night{" "}
+                        {hotel.price_estimated && <Estimate />}
                       </p>
                     ) : (
                       <p>Price not found</p>
@@ -76,7 +82,9 @@ export function Hotels({ plan, state }: { plan: Plan; state: PartState }) {
   );
 }
 
-function Rating({ of: rating }: { of: number }) {
+const Estimate = () => <span className={styles.estimate}>AI estimate</span>;
+
+function Rating({ of: rating, estimated }: { of: number; estimated?: boolean }) {
   const row = [1, 2, 3, 4, 5].map((n) => <Star key={n} size={16} fill="currentColor" strokeWidth={0} />);
   return (
     <p className={styles.rating}>
@@ -85,6 +93,7 @@ function Rating({ of: rating }: { of: number }) {
         <span>{row}</span>
       </span>
       {rating} out of 5
+      {estimated && <Estimate />}
     </p>
   );
 }

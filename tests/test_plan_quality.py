@@ -49,6 +49,16 @@ def test_costs_use_the_flights_and_hotels_listed():
                             [{"price_per_night": 6074}]) == report
 
 
+def test_the_total_says_when_the_hotel_price_is_a_guess():
+    hotels = [{"price_per_night": 5000, "price_estimated": True},
+              {"price_per_night": 6000}]
+    reason = reconcile_budget(BUDGET, {"days": 3}, [], hotels)["budget_reason"]
+    assert "₹5,000 a night (an AI estimate) for 2 nights" in reason
+    del hotels[0]
+    reason = reconcile_budget(BUDGET, {"days": 3}, [], hotels)["budget_reason"]
+    assert "estimate)" not in reason
+
+
 def test_real_prices_can_put_a_trip_over_budget():
     report = reconcile_budget(
         BUDGET, {"travelers": 3, "days": 4},

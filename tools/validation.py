@@ -61,7 +61,9 @@ class HotelOption(BaseModel):
     hotel_name: str = "Unknown"
     location: str = ""
     price_per_night: int = 0
+    price_estimated: bool = False
     rating: float = 0.0
+    rating_estimated: bool = False
 
     @field_validator("price_per_night", mode="before")
     @classmethod

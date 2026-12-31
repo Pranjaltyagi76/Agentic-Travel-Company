@@ -106,6 +106,28 @@ def test_prices_are_converted_here_and_impossible_ones_dropped(monkeypatch):
     assert 17_000 < flights[0]["estimated_price"] < 22_000
 
 
+def test_guessed_hotel_prices_and_ratings_are_marked(monkeypatch):
+    page = "Found: US$1,104 a night, 9.4/10. Honest and Forgetful: no details."
+    monkeypatch.setattr("tools.tavily_tools.TavilyTool.run", lambda self, query, **k:
+                        ToolResponse(success=True, tool_name="Tavily", source="stub",
+                                     data={"results": [{"title": "T", "content": page}]}))
+    monkeypatch.setattr(ht, "llm", _FakeLLM({"hotels": [
+        {"hotel_name": "Forgetful", "price_per_night": 9000, "currency": "INR", "rating": 4.1},
+        {"hotel_name": "Honest", "price_per_night": 9500, "currency": "INR",
+         "price_estimated": True, "rating": "9.4/10", "rating_estimated": True},
+        {"hotel_name": "Found", "price_per_night": 1104, "currency": "USD", "rating": "9.4/10"},
+    ]}))
+    marks = {h["hotel_name"]: (h["price_estimated"], h["rating_estimated"])
+             for h in ht.HotelTool().run(REQUIREMENTS).data}
+    assert marks == {"Forgetful": (True, True), "Honest": (True, True),
+                     "Found": (False, False)}
+
+    # Without a search, everything is an estimate.
+    _stub_search(monkeypatch, success=False)
+    assert all(h["price_estimated"] and h["rating_estimated"]
+               for h in ht.HotelTool().run(REQUIREMENTS).data)
+
+
 def test_origin_and_hotel_preference_reach_the_search(monkeypatch, fake_llms):
     queries = _stub_search(monkeypatch)
     ft.FlightTool().run(REQUIREMENTS)

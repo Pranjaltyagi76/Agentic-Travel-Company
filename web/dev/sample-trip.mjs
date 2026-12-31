@@ -36,7 +36,7 @@ const flights = [
 
 const hotels = [
   { hotel_name: "Sample Palm Guesthouse", location: "Seminyak", price_per_night: 6400, rating: 4.4 },
-  { hotel_name: "Sample Rice Terrace Villas with Breakfast", location: "Ubud", price_per_night: 8900, rating: 4.7 },
+  { hotel_name: "Sample Rice Terrace Villas with Breakfast", location: "Ubud", price_per_night: 8900, price_estimated: true, rating: 4.7, rating_estimated: true },
   { hotel_name: "Sample Beach Rooms", location: "Sanur", price_per_night: 0, rating: 0 },
 ];
 

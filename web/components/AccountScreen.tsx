@@ -12,6 +12,7 @@ import { Button } from "./Button";
 import buttons from "./Button.module.css";
 import { Notice } from "./Notice";
 import { Sign } from "./Sign";
+import { Bone } from "./Skeleton";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -29,9 +30,20 @@ export function AccountScreen() {
 
   if (state.status === "loading") {
     return (
-      <p role="status" className={styles.loading}>
-        Loading your account…
-      </p>
+      <>
+        <Sign title="Your account">
+          <p role="status" className={styles.who}>
+            Loading your account…
+          </p>
+        </Sign>
+        {["10rem", "12rem"].map((height) => (
+          <div key={height} className={styles.section} style={{ minHeight: height }} aria-hidden="true">
+            <Bone width="9rem" height="1.75rem" />
+            <Bone width="12rem" />
+            <Bone width="12rem" />
+          </div>
+        ))}
+      </>
     );
   }
   if (state.status === "unreachable") {

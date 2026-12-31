@@ -278,12 +278,15 @@ def _hotels(hotels):
     for h in hotels[:5]:
         details = " · ".join(str(x) for x in (
             h.get("location"),
-            h.get("rating") and f"Rated {h['rating']} out of 5") if x)
+            h.get("rating") and f"Rated {h['rating']} out of 5"
+            + (" (AI estimate)" if h.get("rating_estimated") else "")) if x)
         price = h.get("price_per_night")
         rows.append([
             [_p(h.get("hotel_name") or "Hotel", "bold"), _p(details, "note")],
-            _p(f"{_rs(price)} a night" if price else "Price not found",
-               "rightBold"),
+            [_p(f"{_rs(price)} a night" if price else "Price not found",
+                "rightBold")]
+            + ([_p("AI estimate", "right")]
+               if price and h.get("price_estimated") else []),
         ])
     return story + [Spacer(1, 4), _rows_with_rules(
         rows, [_PAGE_WIDTH * 0.7, _PAGE_WIDTH * 0.3])]

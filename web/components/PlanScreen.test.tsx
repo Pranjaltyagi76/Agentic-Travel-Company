@@ -263,6 +263,22 @@ test("prices say where they came from and which ones are in the total", async ()
   expect(within(hotels).getByText("₹4,000 for 2 nights")).toBeTruthy();
 });
 
+test("a hotel price or rating the AI guessed is marked", async () => {
+  run.plan = {
+    hotel_source: "Tavily + LLM",
+    hotel_options: [
+      { hotel_name: "Found", location: "Goa", price_per_night: 2000, rating: 4.5 },
+      { hotel_name: "Guessed", location: "Goa", price_per_night: 3000, price_estimated: true, rating: 4, rating_estimated: true },
+    ],
+  };
+  render(<PlanScreen id={ID} />);
+  const hotels = await screen.findByRole("region", { name: "Hotels" });
+  const [found, guessed] = within(hotels).getAllByRole("listitem");
+  expect(within(found).queryByText("AI estimate")).toBeNull();
+  expect(within(guessed).getAllByText("AI estimate")).toHaveLength(2);
+  expect(within(hotels).getByText(/the pages we found didn’t give/)).toBeTruthy();
+});
+
 test("a finished plan can be watched being made, change by change", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true })); // Reduced motion: starts at the end.
   render(<PlanScreen id={ID} />);

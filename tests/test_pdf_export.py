@@ -43,6 +43,14 @@ def test_full_state_produces_valid_pdf():
     assert len(pdf) > 2000
 
 
+def test_pdf_marks_guessed_hotel_details():
+    hotel = _FULL_STATE["hotel_options"][0]
+    assert "AI estimate" not in _text(build_travel_pdf(_FULL_STATE))
+    guessed = {**hotel, "price_estimated": True, "rating_estimated": True}
+    text = _text(build_travel_pdf({**_FULL_STATE, "hotel_options": [guessed]}))
+    assert text.count("AI estimate") == 2
+
+
 def test_empty_and_none_state_do_not_crash():
     assert build_travel_pdf({})[:4] == b"%PDF"
     assert build_travel_pdf(None)[:4] == b"%PDF"

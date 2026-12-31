@@ -544,8 +544,11 @@ def reconcile_budget(budget_report, requirements, flights, hotels):
         nights = max(days - 1, 1)
         rooms = -(-travelers // 2)
         report["hotel_cost"] = int(night * nights * rooms)
+        guessed = any(h.get("price_estimated") for h in hotels
+                      if h.get("price_per_night") == night)
         basis.append(
             f"The hotel uses the cheapest one listed, {_rupees(night)} a night "
+            f"{'(an AI estimate) ' if guessed else ''}"
             f"for {_plural(nights, 'night')} and {_plural(rooms, 'room')}."
         )
 

@@ -5,7 +5,7 @@ from tools.cache import cache, make_key, cache_ttl_seconds
 from tools.tool_response import ToolResponse
 
 # Bump when a tool's output format changes so stale cache entries are ignored.
-_CACHE_VERSION = "5"
+_CACHE_VERSION = "6"
 
 
 class ToolManager:
