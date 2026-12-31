@@ -55,6 +55,18 @@ export function lengthOf({ events }: Round) {
   return from === undefined || to === undefined || to <= from ? undefined : to - from;
 }
 
+/** How the replay's speed compares with what really happened. */
+export function speedNote(round: Round): string {
+  const took = lengthOf(round);
+  if (took === undefined) return "The replay runs at an even pace, because we don’t have the real times.";
+  const plays = pacing(round).reduce((sum, wait) => sum + wait, 0) / 1000;
+  const speed =
+    plays < took * 0.9 ? "The replay is sped up"
+    : plays > took * 1.1 ? "The replay is slowed down so you can follow it"
+    : "The replay runs at about the real speed";
+  return `${speed}; the times in the activity are the real ones.`;
+}
+
 const PLAY_MS = 14_000;
 const SHORTEST_MS = 90;
 const LONGEST_MS = 1800;

@@ -47,12 +47,12 @@ def _stub_search(monkeypatch, success=True):
 def fake_llms(monkeypatch):
     flights = _FakeLLM({"flights": [
         {"airline": "IndiGo", "departure": "08:00", "arrival": "10:30",
-         "estimated_price": "₹6,500"},
-        {"airline": "No Price Air", "estimated_price": 0},
+         "estimated_price": "₹6,500", "currency": "INR"},
+        {"airline": "No Price Air", "estimated_price": 0, "currency": "INR"},
     ]})
     hotels = _FakeLLM({"hotels": [
-        {"hotel_name": "Pricey", "price_per_night": 9000, "rating": 4.8},
-        {"hotel_name": "Cheap", "price_per_night": 2000, "rating": 4.0},
+        {"hotel_name": "Pricey", "price_per_night": 9000, "currency": "INR", "rating": 4.8},
+        {"hotel_name": "Cheap", "price_per_night": 2000, "currency": "INR", "rating": 4.0},
     ]})
     monkeypatch.setattr(ft, "llm", flights)
     monkeypatch.setattr(ht, "llm", hotels)
@@ -76,6 +76,34 @@ def test_search_results_are_extracted_but_never_claimed_as_verified(
     assert fr.data[0]["destination"] == "Goa"
     assert [h["hotel_name"] for h in hr.data] == ["Cheap", "Pricey"]
     assert hr.data[0]["location"] == "Goa"
+
+
+def test_prices_are_converted_here_and_impossible_ones_dropped(monkeypatch):
+    _stub_search(monkeypatch)
+    monkeypatch.setattr(ht, "llm", _FakeLLM({"hotels": [
+        {"hotel_name": "Rupiah", "price_per_night": 3825000, "currency": "IDR",
+         "rating": "9.4/10"},
+        {"hotel_name": "Range", "price_per_night": "US$104-US$1,150",
+         "currency": "usd"},
+        # A model that calls rupiah rupees, or doesn't say, isn't believed.
+        {"hotel_name": "Mislabelled", "price_per_night": 3825000, "currency": "INR"},
+        {"hotel_name": "Unlabelled", "price_per_night": 4000},
+        {"hotel_name": "Unknown", "price_per_night": 4000, "currency": "XYZ"},
+    ]}))
+    monkeypatch.setattr(ft, "llm", _FakeLLM({"flights": [
+        {"airline": "Dollar Air", "estimated_price": 210, "currency": "USD"},
+        {"airline": "Too Cheap Air", "estimated_price": 210, "currency": "INR"},
+    ]}))
+
+    hotels = ht.HotelTool().run(REQUIREMENTS).data
+    assert [h["hotel_name"] for h in hotels] == ["Range", "Rupiah"]
+    assert 8_000 < hotels[0]["price_per_night"] < 11_000
+    assert 17_000 < hotels[1]["price_per_night"] < 22_000
+    assert hotels[1]["rating"] == 4.7
+
+    flights = ft.FlightTool().run(REQUIREMENTS).data
+    assert [f["airline"] for f in flights] == ["Dollar Air"]
+    assert 17_000 < flights[0]["estimated_price"] < 22_000
 
 
 def test_origin_and_hotel_preference_reach_the_search(monkeypatch, fake_llms):

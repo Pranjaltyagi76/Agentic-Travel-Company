@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { lengthOf, momentOf, pacing, toRounds } from "./story";
+import { lengthOf, momentOf, pacing, speedNote, toRounds } from "./story";
 import type { AgentEvent } from "./types";
 
 const FIRST: AgentEvent[] = [
@@ -39,6 +39,16 @@ test("a change that was cut off and ran again is told once", () => {
   const rounds = toRounds([...FIRST, ...CHANGE.slice(0, 2), ...CHANGE]);
   expect(rounds).toHaveLength(2);
   expect(rounds[1].events).toHaveLength(4);
+});
+
+test("the note tells the truth about the replay's speed", () => {
+  const note = (at: (number | undefined)[]) =>
+    speedNote({ events: at.map((time) => ({ agent: "planner_agent", status: "started", at: time })), before: {} });
+  const steps = (seconds: number) => Array.from({ length: 21 }, (_, index) => (index * seconds) / 20);
+  expect(note(steps(60))).toMatch(/sped up/);
+  expect(note(steps(5.6))).toMatch(/slowed down/);
+  expect(note(steps(14))).toMatch(/about the real speed/);
+  expect(note([undefined, undefined])).toMatch(/don’t have the real times/);
 });
 
 test("playback keeps the rhythm but never drags", () => {

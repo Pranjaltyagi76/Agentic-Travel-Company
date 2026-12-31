@@ -3,6 +3,7 @@ import time
 from config.json_parser import invoke_llm_json
 from config.llm import llm_light as llm
 from tools.base_tool import BaseTool, normalize
+from tools.currency import in_rupees
 from tools.tavily_tools import TavilyTool, search_context
 from tools.tool_response import ToolResponse
 from tools.validation import validate_hotels
@@ -13,12 +14,16 @@ _SCHEMA = """{
             "hotel_name":"",
             "location":"",
             "price_per_night":0,
+            "currency":"",
             "rating":0.0
         }
     ]
 }"""
 
 _DEFAULT_PREFERENCE = "mid range"
+
+# A night costs something between these, in rupees; anything else is a mistake.
+_LOWEST, _HIGHEST = 300, 500_000
 
 
 def _search_prompt(preference, destination, results):
@@ -30,9 +35,11 @@ Using ONLY the search results below, extract the best three hotels.
 Rules
 - Hotels MUST be located in {destination}. Ignore other cities.
 - Ignore advertisements.
-- "price_per_night" is in Indian Rupees (INR), as a plain number.
-- Convert other currencies to an equivalent INR price.
-- If a hotel's price is not given, estimate a realistic one. Never return 0.
+- Copy "price_per_night" exactly as the results give it, as a plain number.
+  Never convert it. For a range, use the lowest price.
+- "currency" is that price's three-letter code, such as INR, USD, EUR or IDR.
+  Work out which currency a bare "$" or "Rp" means from the page.
+- If a hotel's price is not given, estimate a realistic one in INR. Never return 0.
 - Copy "rating" exactly as the results give it, without converting it.
   If none is given, estimate a realistic guest rating out of 5. Never return 0.
 - Never leave hotel_name or location empty.
@@ -51,7 +58,8 @@ def _estimate_prompt(preference, destination):
     return f"""
 You are an AI Hotel Search Expert.
 Suggest three real {preference} hotels in {destination}.
-"price_per_night" is in Indian Rupees (INR), as a plain number, never 0.
+"price_per_night" is in Indian Rupees, as a plain number, never 0.
+"currency" is "INR".
 "rating" is out of 5.
 Return ONLY valid JSON.
 
@@ -67,7 +75,8 @@ def _ask(prompt, destination):
     # Rows without a usable price are dropped by the validator.
     hotels = [
         {**hotel, "location": hotel["location"] or destination}
-        for hotel in validate_hotels(result.get("hotels", []))
+        for hotel in validate_hotels(in_rupees(
+            result.get("hotels"), "price_per_night", _LOWEST, _HIGHEST))
     ]
     return sorted(hotels, key=lambda hotel: hotel["price_per_night"])
 

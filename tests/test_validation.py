@@ -82,7 +82,9 @@ def test_itinerary_coerces_day_and_cleans_places():
 
 
 def test_hotel_ratings_are_normalised_to_five():
-    raw = {4.5: 4.5, 8.7: 4.35, 87: 4.35, 0.87: 4.35, 0: 0.0, "n/a": 0.0, 500: 5.0}
+    raw = {"9.4/10": 4.7, "8.7 / 10 from 580 reviews": 4.35, "3/5": 3.0,
+           "4.5 out of 5": 4.5, "87%": 4.35, "5/0": 0.0, "4.5": 4.5,
+           4.5: 4.5, 8.7: 4.35, 87: 4.35, 0.87: 4.35, 0: 0.0, "n/a": 0.0, 500: 5.0}
     for given, expected in raw.items():
         row = validate_hotels(
             [{"hotel_name": "H", "price_per_night": 1, "rating": given}])[0]

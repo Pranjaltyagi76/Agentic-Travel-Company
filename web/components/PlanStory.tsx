@@ -7,7 +7,7 @@ import { duration } from "@/lib/activity";
 import { getEvents } from "@/lib/api";
 import { count } from "@/lib/format";
 import { headline, isRevision, stations } from "@/lib/progress";
-import { lengthOf, momentOf, pacing, toRounds, type Round } from "@/lib/story";
+import { lengthOf, momentOf, pacing, speedNote, toRounds, type Round } from "@/lib/story";
 
 import { AgentBoard, Asked } from "./AgentBoard";
 import { Button } from "./Button";
@@ -175,8 +175,7 @@ function Playback({ round, ending }: { round: Round; ending: string }) {
       />
       <p className={styles.note}>
         {count(worked, "agent")} worked on this
-        {took !== undefined && `, taking ${duration(took)} from start to finish`}. The
-        replay is sped up; the times in the activity are the real ones.
+        {took !== undefined && `, taking ${duration(took)} from start to finish`}. {speedNote(round)}
       </p>
     </div>
   );

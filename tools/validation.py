@@ -9,6 +9,8 @@ Usage:
     weather = validate_weather(raw_dict)   # -> dict or None
 """
 
+import re
+
 from pydantic import BaseModel, field_validator, ConfigDict
 
 
@@ -69,6 +71,12 @@ class HotelOption(BaseModel):
     @field_validator("rating", mode="before")
     @classmethod
     def _rating(cls, v):
+        # Written with its scale: "9.4/10", "4.5 out of 5", "87%".
+        scaled = re.match(
+            r"\s*(\d+(?:\.\d+)?)\s*(?:(?:/|out of)\s*(\d+)|%)", str(v))
+        if scaled:
+            r, scale = float(scaled[1]), int(scaled[2] or 100)
+            return round(min(5.0, r / scale * 5), 2) if scale else 0.0
         try:
             r = float(v)
         except (TypeError, ValueError):

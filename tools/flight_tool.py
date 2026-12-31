@@ -3,6 +3,7 @@ import time
 from config.json_parser import invoke_llm_json
 from config.llm import llm_light as llm
 from tools.base_tool import BaseTool, normalize
+from tools.currency import in_rupees
 from tools.tavily_tools import TavilyTool, search_context
 from tools.tool_response import ToolResponse
 from tools.validation import validate_flights
@@ -14,12 +15,16 @@ _SCHEMA = """{
             "airline":"",
             "departure":"",
             "arrival":"",
-            "estimated_price":0
+            "estimated_price":0,
+            "currency":""
         }
     ]
 }"""
 
 _DEFAULT_ORIGIN = "Delhi"
+
+# A one-way economy fare is between these, in rupees; anything else is a mistake.
+_LOWEST, _HIGHEST = 1_000, 500_000
 
 
 def _search_prompt(origin, destination, results):
@@ -31,9 +36,11 @@ Using ONLY the search results below, extract the best three flight options.
 Rules
 - Ignore flights to any destination other than {destination}.
 - Ignore hotel information and advertisements.
-- "estimated_price" is the one-way economy fare for one adult, in Indian
-  Rupees (INR), as a plain number.
-- Convert USD, EUR or other currencies to an equivalent INR price.
+- "estimated_price" is the one-way economy fare for one adult, copied exactly
+  as the results give it, as a plain number. Never convert it.
+  For a range, use the lowest price.
+- "currency" is that price's three-letter code, such as INR, USD, EUR or IDR.
+  Work out which currency a bare "$" or "Rp" means from the page.
 - "departure" and "arrival" are times if the results give them, otherwise
   the departure and arrival cities.
 - Never leave airline, departure, arrival or estimated_price empty.
@@ -53,7 +60,7 @@ def _estimate_prompt(origin, destination):
 You are an AI Flight Search Expert.
 Estimate three realistic flight options from {origin}, India to {destination}.
 "estimated_price" is the one-way economy fare for one adult, in Indian
-  Rupees (INR), as a plain number.
+  Rupees, as a plain number. "currency" is "INR".
 Return ONLY valid JSON.
 
 Schema
@@ -68,7 +75,8 @@ def _ask(prompt, destination):
     # Rows without a usable price are dropped by the validator.
     return [
         {**flight, "destination": destination}
-        for flight in validate_flights(result.get("flights", []))
+        for flight in validate_flights(in_rupees(
+            result.get("flights"), "estimated_price", _LOWEST, _HIGHEST))
     ]
 
 
