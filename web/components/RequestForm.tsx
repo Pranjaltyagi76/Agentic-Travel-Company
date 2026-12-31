@@ -9,13 +9,8 @@ import { limitMessage, resetTime } from "@/lib/format";
 import type { Me } from "@/lib/types";
 
 import { Button } from "./Button";
+import { ExampleTrips } from "./ExampleTrips";
 import styles from "./RequestForm.module.css";
-
-const EXAMPLES = [
-  "5 days in Bali from Delhi for 2 people, under ₹1.5 lakh. We love beaches.",
-  "A long weekend in Jaipur from Mumbai for forts and street food, under ₹25,000",
-  "8 days in Japan from Bengaluru for a family of 4, budget ₹8 lakh",
-];
 
 // The API's own limits (NewRun in backend/main.py).
 const MIN_LENGTH = 3;
@@ -144,25 +139,14 @@ export function RequestForm({ signin }: { signin?: string }) {
       </Button>
       {note && <p className={styles.allowance}>{note}</p>}
 
-      <p id="examples" className={styles.examplesLabel}>
-        Or start from an example
-      </p>
-      <ul className={styles.examples} aria-labelledby="examples">
-        {EXAMPLES.map((example) => (
-          <li key={example}>
-            <button
-              type="button"
-              onClick={() => {
-                setQuery(example);
-                setError("");
-                field.current?.focus();
-              }}
-            >
-              {example}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <ExampleTrips
+        chosen={query}
+        onChoose={(example) => {
+          setQuery(example);
+          setError("");
+          field.current?.focus();
+        }}
+      />
     </form>
   );
 }

@@ -1,0 +1,97 @@
+.preview {
+  composes: card from "./Card.module.css";
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+/* Pausing stops the moving lines too, not only the next step. */
+.body[data-paused] * {
+  animation-play-state: paused !important;
+}
+
+.body[data-paused] *::after {
+  animation-play-state: paused !important;
+}
+
+.now {
+  margin-bottom: var(--space-3);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 4px solid var(--stone);
+  font-weight: 700;
+}
+
+@media (min-width: 40rem) {
+  .now {
+    display: none;
+  }
+}
+
+.steps {
+  counter-reset: step;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.steps li {
+  counter-increment: step;
+  padding-top: var(--space-3);
+  border-top: 4px solid var(--line);
+  transition: border-color var(--steady);
+}
+
+.steps h3 {
+  font-size: 1.125rem;
+}
+
+.steps h3::before {
+  content: counter(step) ". ";
+}
+
+.steps p {
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.steps .current {
+  border-color: var(--stone);
+}
+
+@media (min-width: 40rem) {
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Beside a tall map the steps stay in view while it plays. */
+@media (min-width: 40rem) and (max-width: 63.99rem) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+}
+
+@media (min-width: 64rem) {
+  .steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

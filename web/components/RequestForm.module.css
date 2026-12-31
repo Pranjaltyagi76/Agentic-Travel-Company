@@ -47,29 +47,3 @@
   color: var(--on-sign-muted);
   font-size: var(--text-small);
 }
-
-.examplesLabel {
-  margin-top: var(--space-4);
-  color: var(--on-sign-muted);
-}
-
-.examples {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.examples button {
-  min-height: 2.75rem;
-  padding: var(--space-1) 0;
-  border: 0;
-  background: none;
-  text-align: start;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  text-decoration-color: var(--stone);
-  cursor: pointer;
-}
-
-.examples button:hover {
-  text-decoration-thickness: 3px;
-}

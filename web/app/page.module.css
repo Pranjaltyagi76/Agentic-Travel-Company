@@ -1,23 +1,27 @@
-.next {
+.good {
   composes: card from "../components/Card.module.css";
+  display: grid;
+  gap: var(--space-5);
   margin-top: var(--space-5);
 }
 
-.steps {
-  counter-reset: step;
+.good ul {
   display: grid;
-  gap: var(--space-4);
-  max-width: 42rem;
-  margin-top: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-5);
 }
 
-.steps li {
-  counter-increment: step;
-  display: grid;
-  grid-template-columns: 1.75rem 1fr;
+.good li {
+  display: flex;
+  gap: var(--space-3);
 }
 
-.steps li::before {
-  content: counter(step);
-  font-weight: 800;
+.good h3 {
+  font-size: 1.125rem;
+}
+
+.good p {
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-small);
 }
