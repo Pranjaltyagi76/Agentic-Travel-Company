@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { AGENTS, RESEARCH, type AgentId } from "@/lib/agents";
 import type { Station, Stations } from "@/lib/progress";
 
-import { TALL, tallTracks, tallX, tallY, WIDE, wideSpot, wideTracks, type Stop, type Track } from "./agentTracks";
+import { TALL, tallTracks, tallWidth, tallX, tallY, WIDE, wideSpot, wideTracks, type Stop, type Track } from "./agentTracks";
 import styles from "./MetroMap.module.css";
 
 const YOU = { name: "You", icon: UserRound, line: "var(--line-trunk)" };
@@ -35,7 +35,7 @@ export function MetroMap({ all, you, revising, offRoute, renderFace }: {
   return (
     <div className={styles.map}>
       <Tracks className={styles.wide} box={WIDE} tracks={wideTracks(all, revising)} stretch />
-      <Tracks className={styles.tall} box={{ width: TALL.width, height: route.length * TALL.row }}
+      <Tracks className={styles.tall} box={{ width: tallWidth(route), height: route.length * TALL.row }}
         tracks={tallTracks(route, all)}>
         {route.map((stop, row) => (
           <circle
@@ -100,7 +100,7 @@ function Tracks({ className, box, tracks, stretch = false, children }: {
     <svg
       className={className}
       viewBox={`0 0 ${box.width} ${box.height}`}
-      style={{ "--height": box.height } as CSSProperties}
+      style={{ "--width": box.width, "--height": box.height } as CSSProperties}
       preserveAspectRatio={stretch ? "none" : undefined}
       aria-hidden="true"
     >

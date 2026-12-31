@@ -103,6 +103,12 @@ export function wideTracks(all: Stations, revising: boolean): Track[] {
 // ── Tall: top to bottom, one row a stop and one lane an agent. ──
 
 export const TALL = { width: 76, row: 52 };
+/** With room for the loop a change takes, beside the lanes. */
+const LOOP_WIDTH = 90;
+const LOOP_LANE = 82;
+
+export const tallWidth = (route: Stop[]) =>
+  route.includes("revision_agent") ? LOOP_WIDTH : TALL.width;
 
 const LANE = 10;
 const EDGE = 8;
@@ -128,6 +134,15 @@ export function tallTracks(route: Stop[], all: Stations): Track[] {
   return [
     ...(route.includes("planner_agent")
       ? [down("planner", y("memory_agent"), y("planner_agent"), into(all, "planner_agent"))]
+      : []),
+    // From your review back up to the start.
+    ...(route.includes("revision_agent")
+      ? [{
+          id: "loop",
+          d: `M${trunk} ${y("you")}H${LOOP_LANE - 10}l10 -10V${y("revision_agent") + 10}l-10 -10H${trunk}`,
+          line: TRUNK,
+          state: into(all, "revision_agent"),
+        }]
       : []),
     ...RESEARCH.flatMap((agent): Track[] => {
       const x = tallX(agent);

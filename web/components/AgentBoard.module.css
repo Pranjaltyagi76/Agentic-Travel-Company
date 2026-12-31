@@ -1,0 +1,29 @@
+/* What the agents did, under the map */
+
+.more {
+  display: grid;
+  gap: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 64rem) {
+  .more {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.hint {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.asked {
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 4px solid var(--stone);
+  background: var(--surface-sunk);
+}
+
+.asked span {
+  font-weight: 700;
+}

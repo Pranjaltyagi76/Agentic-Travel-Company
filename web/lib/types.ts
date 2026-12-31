@@ -80,6 +80,8 @@ export type Plan = {
   critic_report?: { critic_score?: number; weaknesses?: string[]; recommendations?: string[] };
   deals_report?: { offers?: Offer[] };
   revision_count?: number;
+  /** Every change asked for, oldest first. */
+  revision_history?: { comments?: string }[];
 };
 
 /** An offer from a web page. `url` is the page it came from. */

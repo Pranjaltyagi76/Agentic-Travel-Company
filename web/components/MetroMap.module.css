@@ -164,7 +164,7 @@ button.face:hover .name {
   }
 
   .tall {
-    width: calc(76 * var(--unit));
+    width: calc(var(--width) * var(--unit));
     height: calc(var(--height) * var(--unit));
   }
 

@@ -19,7 +19,7 @@ type Props = {
   /** The plan's status changed, or may have. */
   onRefresh: () => Promise<unknown>;
   /** The agents are working on the requested changes. */
-  onResume: () => void;
+  onResume: (comments: string) => void;
 };
 
 export function Review({ run, title, onRefresh, onResume }: Props) {
@@ -90,7 +90,7 @@ export function Review({ run, title, onRefresh, onResume }: Props) {
       () => requestChanges(run.run_id, comments),
       () => {
         void refresh(); // One change fewer left today.
-        onResume();
+        onResume(comments.trim());
       },
     );
   }

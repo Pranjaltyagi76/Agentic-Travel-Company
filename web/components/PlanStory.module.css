@@ -1,0 +1,103 @@
+.story {
+  composes: card from "./Card.module.css";
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.words {
+  flex: 1 1 12rem;
+}
+
+.words h2 {
+  padding-top: var(--drop);
+}
+
+.words p,
+.note {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.loading,
+.failed,
+.playback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.failed {
+  justify-items: start;
+}
+
+.rounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rounds button {
+  min-height: 2.75rem;
+  padding: var(--drop) var(--space-4) 0;
+  border: 2px solid var(--control-line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rounds button:hover {
+  background: var(--surface-sunk);
+}
+
+.rounds button[aria-pressed="true"] {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.controls input {
+  width: 100%;
+  height: 2.75rem;
+  margin: 0;
+  accent-color: var(--action);
+  cursor: pointer;
+}
+
+.now {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+
+/* Pausing stops the moving lines too, not only the next step. */
+.playback[data-paused] *,
+.playback[data-paused] *::after {
+  animation-play-state: paused !important;
+}
+
+@media (min-width: 48rem) {
+  .controls {
+    grid-template-columns: auto minmax(0, 1fr) 21rem;
+  }
+
+  .now {
+    grid-column: auto;
+    text-align: end;
+  }
+}

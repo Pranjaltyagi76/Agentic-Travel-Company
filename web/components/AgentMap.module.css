@@ -30,18 +30,3 @@
   border-radius: var(--radius);
   background: var(--note-soft);
 }
-
-/* What the agents did, under the map */
-
-.more {
-  display: grid;
-  gap: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--line);
-}
-
-@media (min-width: 64rem) {
-  .more {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}

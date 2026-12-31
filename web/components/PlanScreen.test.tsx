@@ -262,3 +262,38 @@ test("prices say where they came from and which ones are in the total", async ()
   expect(within(hotels).getByText(/made-up example/)).toBeTruthy();
   expect(within(hotels).getByText("₹4,000 for 2 nights")).toBeTruthy();
 });
+
+test("a finished plan can be watched being made, change by change", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true })); // Reduced motion: starts at the end.
+  render(<PlanScreen id={ID} />);
+  await userEvent.click(await screen.findByRole("button", { name: "See how this plan was made" }));
+  expect(FakeEventSource.last.url).toBe(`/api/runs/${ID}/stream?after=0`);
+  FakeEventSource.last.agent(1, { agent: "planner_agent", status: "started", at: 10 });
+  FakeEventSource.last.agent(2, { agent: "planner_agent", status: "completed", at: 12 });
+  FakeEventSource.last.agent(3, { agent: "revision_agent", status: "started", at: 50 });
+  FakeEventSource.last.agent(4, {
+    agent: "revision_agent", status: "completed", at: 53,
+    data: { revision_history: [{ comments: "make it 2 days" }] },
+  });
+  FakeEventSource.last.end();
+
+  const story = screen.getByRole("region", { name: "How this plan was made" });
+  expect(await within(story).findByText(/1 agent worked on this, taking 2.0 seconds/)).toBeTruthy();
+  await userEvent.click(within(story).getByRole("button", { name: "Change 1" }));
+  expect(within(story).getByText("make it 2 days")).toBeTruthy();
+  await userEvent.click(within(story).getByRole("button", { name: "Play again" }));
+  expect(within(story).getByRole("button", { name: "Pause" })).toBeTruthy();
+
+  await userEvent.click(within(story).getByRole("button", { name: "Close" }));
+  expect(within(story).queryByRole("slider")).toBeNull();
+});
+
+test("a replay that can't be loaded can be tried again", async () => {
+  render(<PlanScreen id={ID} />);
+  await userEvent.click(await screen.findByRole("button", { name: "See how this plan was made" }));
+  act(() => FakeEventSource.last.onerror?.());
+  await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(FakeEventSource.opened).toHaveLength(2);
+  FakeEventSource.last.end();
+  expect(await screen.findByText(/didn’t keep a record/)).toBeTruthy();
+});

@@ -24,7 +24,7 @@ let signedIn = true;
 /** Events that have already happened, or are still to come from now on. */
 const OPENED = Date.now();
 const stamped = (time, event) => ({ ...event, at: time / 1000 });
-const past = (events) => events.map(({ at, event }) => ({ due: 0, event: stamped(OPENED + at, event) }));
+const past = (events, later = 0) => events.map(({ at, event }) => ({ due: 0, event: stamped(OPENED + later + at, event) }));
 const stuck = (events) => events.map(({ event }) => ({ due: NEVER, event }));
 const live = (events) => {
   const now = Date.now();
@@ -37,13 +37,22 @@ const live = (events) => {
  */
 const makeRun = (run) => ({ query: QUERY, plan: {}, events: [], settled: "awaiting_review", error: "", changes: 0, ...run });
 
+/** The change script, with the words it was asked for in. */
+const revision = (comments, before = []) =>
+  REVISION.map(({ at, event }) => ({
+    at,
+    event: event.agent === "revision_agent" && event.data
+      ? { ...event, data: { ...event.data, revision_history: [...before, { comments }] } }
+      : event,
+  }));
+
 const id = (digit) => String(digit).repeat(32);
 const runs = new Map([
   [id(1), makeRun({ events: [...past(PLANNING.slice(0, HALFWAY)), ...stuck(PLANNING.slice(HALFWAY))] })],
   [id(2), makeRun({ events: past(PLANNING) })],
   [id(3), makeRun({
     changes: 1,
-    events: [...past(PLANNING), ...past(REVISION.slice(0, 4)), ...stuck(REVISION.slice(4))],
+    events: [...past(PLANNING), ...past(REVISION.slice(0, 4), 90_000), ...stuck(REVISION.slice(4))],
   })],
   [id(4), makeRun({ events: past(PLANNING), settled: "approved" })],
   [id(5), makeRun({
@@ -53,6 +62,7 @@ const runs = new Map([
   })],
   [id(6), makeRun({ plan: PROBLEMS })],
   [id(7), makeRun({ events: stuck(PLANNING) })],
+  [id(8), makeRun({ changes: 1, events: [...past(PLANNING), ...past(revision("Make it 4 days"), 90_000)] })],
 ]);
 const trips = new Map([[id(4), { run: id(4), created_at: "2026-12-26T10:00:00" }]]);
 
@@ -62,6 +72,7 @@ const STATES = [
   [`${SITE}/plan/${id(1)}`, "Halfway through planning (frozen)"],
   [`${SITE}/plan/${id(2)}`, "Ready to review"],
   [`${SITE}/plan/${id(3)}`, "Halfway through a change (frozen)"],
+  [`${SITE}/plan/${id(8)}`, "Ready to review again, after a change"],
   [`${SITE}/plan/${id(4)}`, "Approved"],
   [`${SITE}/plan/${id(5)}`, "Planning stopped"],
   [`${SITE}/plan/${id(6)}`, "Ready, but over budget and with gaps"],
@@ -104,12 +115,12 @@ function start(query) {
   return runId;
 }
 
-function decide(run, { decision }) {
+function decide(run, { decision, comments }) {
   if (decision === "approve") {
     run.settled = "approved";
   } else {
     run.changes += 1;
-    run.events.push(...live(REVISION));
+    run.events.push(...live(revision(comments, planOf(run).revision_history)));
   }
 }
 

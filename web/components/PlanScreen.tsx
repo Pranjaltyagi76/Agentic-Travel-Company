@@ -13,6 +13,7 @@ import buttons from "./Button.module.css";
 import { Notice } from "./Notice";
 import { PlanBody } from "./PlanBody";
 import styles from "./PlanScreen.module.css";
+import { PlanStory } from "./PlanStory";
 import { Review } from "./Review";
 import { Sign } from "./Sign";
 import { PlanSkeleton } from "./Skeleton";
@@ -23,6 +24,7 @@ export function PlanScreen({ id }: { id: string }) {
   const [announcement, setAnnouncement] = useState("");
   // Set once the user sends the agents back to work from this page.
   const [follow, setFollow] = useState(false);
+  const [asked, setAsked] = useState<string>();
   const status = run?.status;
   const signinAvailable = useMe()?.signin_available ?? true;
 
@@ -96,8 +98,20 @@ export function PlanScreen({ id }: { id: string }) {
     return names.every((name) => agents[name] === "completed") ? "settled" : "waiting";
   };
 
+  // After a reload their words come back once the revision agent is done; until
+  // then the last ones in the plan belong to an earlier change.
+  const request = asked
+    ?? (agents.revision_agent === "completed" ? plan.revision_history?.at(-1)?.comments : undefined);
   const map = (
-    <AgentMap key="map" agents={agents} log={log} plan={plan} reconnecting={reconnecting} focus={follow} />
+    <AgentMap
+      key="map"
+      agents={agents}
+      log={log}
+      plan={plan}
+      asked={request}
+      reconnecting={reconnecting}
+      focus={follow}
+    />
   );
   const aside = (
     <aside key="aside">
@@ -106,7 +120,10 @@ export function PlanScreen({ id }: { id: string }) {
           <Failed id={id} message={run.error} onResume={() => resumeAndShow(false)} onRefresh={refresh} />
         )}
         {(status === "awaiting_review" || status === "approved") && (
-          <Review run={run} title={title} onRefresh={refresh} onResume={() => resumeAndShow(true)} />
+          <Review run={run} title={title} onRefresh={refresh} onResume={(comments) => {
+            setAsked(comments);
+            resumeAndShow(true);
+          }} />
         )}
       </div>
     </aside>
@@ -147,6 +164,8 @@ export function PlanScreen({ id }: { id: string }) {
           <a href="#review">approve it or ask for changes</a>.
         </p>
       )}
+
+      {finished && <PlanStory id={id} approved={status === "approved"} />}
 
       <div className={running ? styles.stack : styles.columns}>
         {running ? [map, parts] : [parts, aside]}

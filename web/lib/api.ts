@@ -1,4 +1,4 @@
-import type { Limit, MapData, Me, Plan, Run, RunStatus, SavedTrip } from "./types";
+import type { AgentEvent, Limit, MapData, Me, Plan, Run, RunStatus, SavedTrip } from "./types";
 
 /**
  * The server answered, but refused. `status` is the HTTP status code; a 429
@@ -60,6 +60,23 @@ export const retry = (id: string) => request<Status>(`/runs/${id}/retry`, { body
 
 export const streamUrl = (id: string, after: number) =>
   `/api/runs/${id}/stream?after=${after}`;
+
+/** Everything the agents did on a plan that has finished, oldest first. */
+export const getEvents = (id: string, signal: AbortSignal) =>
+  new Promise<AgentEvent[]>((resolve, reject) => {
+    const events: AgentEvent[] = [];
+    const source = new EventSource(streamUrl(id, 0));
+    source.addEventListener("agent", (message) => events.push(JSON.parse(message.data)));
+    source.addEventListener("end", () => {
+      source.close();
+      resolve(events);
+    });
+    source.onerror = () => {
+      source.close();
+      reject(new Error("The connection was lost"));
+    };
+    signal.addEventListener("abort", () => source.close());
+  });
 
 /** A plan's own address in the API: a run, or a saved trip. */
 export type PlanSource = `/runs/${string}` | `/trips/${string}`;

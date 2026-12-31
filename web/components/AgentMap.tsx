@@ -1,20 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import type { Entry } from "@/lib/activity";
-import { AGENTS, type AgentId } from "@/lib/agents";
+import { AGENTS } from "@/lib/agents";
 import { headline, isRevision, stations, type Agents } from "@/lib/progress";
 import type { Plan } from "@/lib/types";
 
-import { ActivityFeed } from "./ActivityFeed";
-import { AgentDetails } from "./AgentDetails";
+import { AgentBoard, Asked } from "./AgentBoard";
 import styles from "./AgentMap.module.css";
-import { MetroMap } from "./MetroMap";
 
 /** The agents at work on this plan, live, with what each one did. */
-export function AgentMap({ agents, log, plan, reconnecting, focus }: {
+export function AgentMap({ agents, log, plan, asked, reconnecting, focus }: {
   agents: Agents;
   log: Entry[];
   plan: Plan;
+  /** The change they asked for, if we know its words. */
+  asked?: string;
   reconnecting: boolean;
   /** Move here, because the user just asked for this work. */
   focus: boolean;
@@ -23,13 +23,6 @@ export function AgentMap({ agents, log, plan, reconnecting, focus }: {
   useEffect(() => {
     if (focus) heading.current?.focus();
   }, [focus]);
-
-  const [open, setOpen] = useState<AgentId>();
-  const buttons = useRef(new Map<AgentId, HTMLButtonElement | null>());
-  const close = () => {
-    if (open) buttons.current.get(open)?.focus();
-    setOpen(undefined);
-  };
 
   const revising = isRevision(agents);
   const all = stations(agents, plan);
@@ -50,52 +43,18 @@ export function AgentMap({ agents, log, plan, reconnecting, focus }: {
         </p>
       </div>
 
-      <MetroMap
-        all={all}
-        you={{ status: "waiting", note: "Your review" }}
-        revising={revising}
-        offRoute={revising ? ["memory_agent", "planner_agent"] : ["revision_agent"]}
-        renderFace={(stop, className, face) => (
-          <button
-            type="button"
-            className={className}
-            ref={(node) => {
-              buttons.current.set(stop, node);
-            }}
-            aria-expanded={open === stop}
-            aria-controls="agent-details"
-            onClick={(event) => {
-              if (open === stop) return close();
-              setOpen(stop);
-              // Clear of the sheet that opens over the foot of a phone.
-              event.currentTarget.scrollIntoView?.({ block: "nearest" });
-            }}
-          >
-            {face}
-          </button>
-        )}
-      />
+      {revising && asked && <Asked>{asked}</Asked>}
 
-      <div className={styles.more}>
-        <div id="agent-details">
-          {open ? (
-            <AgentDetails
-              key={open}
-              agent={open}
-              station={all[open]}
-              log={log}
-              plan={plan}
-              onClose={close}
-            />
-          ) : (
-            <p className={styles.hint}>
-              Choose a station to see what that agent does, what it found and
-              how long it took.
-            </p>
-          )}
-        </div>
-        <ActivityFeed log={log} />
-      </div>
+      <AgentBoard
+        all={all}
+        you={{
+          status: "waiting",
+          note: all.revision_agent.status === "working" ? "Asked for a change" : "Your review",
+        }}
+        revising={revising}
+        log={log}
+        plan={plan}
+      />
 
       <p className={styles.hint}>
         This usually takes about a minute. You can leave and come back to this
