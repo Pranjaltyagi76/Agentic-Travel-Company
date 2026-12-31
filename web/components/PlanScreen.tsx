@@ -5,15 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { useMe } from "@/lib/account";
 import { ApiError, loginUrl, retry } from "@/lib/api";
 import { limitMessage, tripFacts, tripTitle } from "@/lib/format";
-import { steps as stepsOf } from "@/lib/progress";
 import { useRun } from "@/lib/useRun";
 
+import { AgentMap } from "./AgentMap";
 import { Button } from "./Button";
 import buttons from "./Button.module.css";
 import { Notice } from "./Notice";
 import { PlanBody } from "./PlanBody";
 import styles from "./PlanScreen.module.css";
-import { Progress } from "./Progress";
 import { Review } from "./Review";
 import { Sign } from "./Sign";
 
@@ -100,12 +99,12 @@ export function PlanScreen({ id }: { id: string }) {
     return names.every((name) => agents[name] === "completed") ? "settled" : "waiting";
   };
 
+  const map = (
+    <AgentMap key="map" agents={agents} plan={plan} reconnecting={reconnecting} focus={follow} />
+  );
   const aside = (
     <aside key="aside">
       <div className={styles.sticky}>
-        {running && (
-          <Progress steps={stepsOf(agents, plan)} reconnecting={reconnecting} focus={follow} />
-        )}
         {status === "failed" && (
           <Failed id={id} message={run.error} onResume={() => resumeAndShow(false)} onRefresh={refresh} />
         )}
@@ -129,7 +128,7 @@ export function PlanScreen({ id }: { id: string }) {
 
   return (
     <>
-      <Sign title={title}>
+      <Sign title={title} art={!running}>
         {known.length ? (
           <ul className={styles.facts} aria-label="What we understood">
             {known.map((fact) => (
@@ -152,9 +151,8 @@ export function PlanScreen({ id }: { id: string }) {
         </p>
       )}
 
-      <div className={styles.columns}>
-        {/* On a phone, progress comes before the plan and the review after. */}
-        {running ? [aside, parts] : [parts, aside]}
+      <div className={running ? styles.stack : styles.columns}>
+        {running ? [map, parts] : [parts, aside]}
       </div>
     </>
   );

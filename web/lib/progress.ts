@@ -1,28 +1,16 @@
+import { AGENTS, type AgentId } from "./agents";
 import { count, money, sentence, temperature, tripTitle } from "./format";
-import type { AgentEvent, Plan } from "./types";
+import type { AgentEvent, Offer, Plan } from "./types";
 
 /** Which agents have started or completed in the current round of work. */
 export type Agents = Record<string, AgentEvent["status"]>;
 
-export type StepStatus = "waiting" | "working" | "done";
+/** `idle` agents have no part in this round of work, at least not yet. */
+export type StationStatus = "idle" | "waiting" | "working" | "done";
 
-export type Step = {
-  id: string;
-  label: string;
-  status: StepStatus;
-  result?: string;
-};
+export type Station = { status: StationStatus; note: string };
 
-const STEPS = [
-  { id: "request", label: "Your request", agents: ["memory_agent", "planner_agent"] },
-  { id: "budget", label: "Costs", agents: ["budget_agent"] },
-  { id: "itinerary", label: "Day-by-day plan", agents: ["itinerary_agent"] },
-  { id: "flights", label: "Flights", agents: ["flight_agent"] },
-  { id: "hotels", label: "Hotels", agents: ["hotel_agent"] },
-  { id: "visa", label: "Visa rules", agents: ["visa_agent"] },
-  { id: "weather", label: "Weather", agents: ["weather_agent"] },
-  { id: "checks", label: "Final checks", agents: ["supervisor_agent", "critic_agent"] },
-];
+export type Stations = Record<AgentId, Station>;
 
 /** A revision starts a new round, in which only some agents run again. */
 export function applyEvent(agents: Agents, event: AgentEvent): Agents {
@@ -31,33 +19,59 @@ export function applyEvent(agents: Agents, event: AgentEvent): Agents {
   return { ...current, [event.agent]: event.status };
 }
 
-function statusOf(agents: Agents, names: string[]): StepStatus {
-  if (names.every((name) => agents[name] === "completed")) return "done";
-  return names.some((name) => name in agents) ? "working" : "waiting";
+export const isRevision = (agents: Agents) => "revision_agent" in agents;
+
+/** Where every agent stands, and what to say about it. */
+export function stations(agents: Agents, plan: Plan): Stations {
+  const ids = Object.keys(AGENTS) as AgentId[];
+  return Object.fromEntries(
+    ids.map((id) => {
+      const status = statusOf(id, agents);
+      return [id, { status, note: noteOf(id, status, agents, plan) }];
+    }),
+  ) as Stations;
 }
 
-export function steps(agents: Agents, plan: Plan): Step[] {
-  const all = STEPS.map(({ id, label, agents: names }) => {
-    const status = statusOf(agents, names);
-    return {
-      id,
-      label,
-      status,
-      result: status === "done" ? resultOf(id, plan) : undefined,
-    };
-  });
-  if (!("revision_agent" in agents)) return all;
+function statusOf(id: AgentId, agents: Agents): StationStatus {
+  const revising = isRevision(agents);
+  if (id === "revision_agent") {
+    if (!revising) return "idle";
+    // It runs the other agents itself, so its own part is over once one starts.
+    return agents[id] === "completed" || Object.keys(agents).length > 1 ? "done" : "working";
+  }
+  if (agents[id] === "completed") return "done";
+  if (agents[id] === "started") return "working";
+  const reviews = id === "supervisor_agent" || id === "critic_agent";
+  return revising && !reviews ? "idle" : "waiting";
+}
 
-  const redone = all.filter(
-    (step) =>
-      step.id === "checks" || (step.id !== "request" && step.status !== "waiting"),
-  );
-  const understood =
-    agents.revision_agent === "completed" || Object.keys(agents).length > 1;
-  return [
-    { id: "changes", label: "Your changes", status: understood ? "done" : "working" },
-    ...redone,
-  ];
+function noteOf(id: AgentId, status: StationStatus, agents: Agents, plan: Plan) {
+  switch (status) {
+    case "waiting":
+      return "Waiting";
+    case "working":
+      return "Working…";
+    case "done":
+      return resultOf(id, plan) ?? "Done";
+    case "idle":
+      if (id === "revision_agent") return "If you ask for changes";
+      if (id === "memory_agent" || id === "planner_agent") return "Not needed";
+      // Until the changes are all made, it may still be asked to run.
+      return agents.revision_agent === "completed" ? "Unchanged" : "No change so far";
+  }
+}
+
+/** One line on what is happening right now. */
+export function headline(all: Stations) {
+  const working = (Object.keys(all) as AgentId[]).filter((id) => all[id].status === "working");
+  if (!working.length) {
+    return Object.values(all).some(({ status }) => status === "done")
+      ? "Handing over to the next agent."
+      : "The agents are getting ready.";
+  }
+  return working.length === 1
+    ? `The ${AGENTS[working[0]].name} agent is working.`
+    : `${working.length} agents are working side by side.`;
 }
 
 function cheapest(prices: number[]) {
@@ -65,36 +79,52 @@ function cheapest(prices: number[]) {
   return known.length ? ` from ${money(Math.min(...known))}` : "";
 }
 
-function resultOf(id: string, plan: Plan): string | undefined {
+function resultOf(id: AgentId, plan: Plan): string | undefined {
   const flights = plan.flight_options ?? [];
   const hotels = plan.hotel_options ?? [];
   switch (id) {
-    case "request":
+    case "memory_agent":
+      return "Past trips checked";
+    case "planner_agent":
       return tripTitle(plan.extracted_requirements);
-    case "budget": {
+    case "budget_agent": {
       const total = plan.budget_report?.estimated_trip_cost;
       return total ? `About ${money(total)}` : undefined;
     }
-    case "itinerary":
+    case "itinerary_agent":
       return plan.itinerary?.length
         ? `${count(plan.itinerary.length, "day")} planned`
         : "Nothing found";
-    case "flights":
+    case "flight_agent":
       return flights.length
         ? count(flights.length, "option") + cheapest(flights.map((f) => f.estimated_price))
         : "Nothing found";
-    case "hotels":
+    case "hotel_agent":
       return hotels.length
         ? count(hotels.length, "option") + cheapest(hotels.map((h) => h.price_per_night))
         : "Nothing found";
-    case "visa":
+    case "visa_agent":
       return plan.visa_report?.visa_required ? "Visa needed" : "No visa needed";
-    case "weather": {
+    case "weather_agent": {
       const { temperature: degrees, condition } = plan.weather_report ?? {};
       return [degrees && temperature(degrees), condition && condition.toLowerCase()]
         .filter(Boolean)
         .map((text, i) => (i ? text : sentence(String(text))))
         .join(", ") || undefined;
     }
+    case "deals_agent": {
+      const offers = findOffers(plan.deals_report?.offers);
+      return offers.length ? `${count(offers.length, "offer")} found` : "Nothing found";
+    }
+    case "supervisor_agent":
+      return "Plan checked";
+    case "critic_agent":
+      return "Plan reviewed";
+    case "revision_agent":
+      return "Changes understood";
   }
 }
+
+/** Only offers that point at a real web page. */
+export const findOffers = (offers: Offer[] = []) =>
+  offers.filter((offer) => /^https?:\/\//.test(offer.url ?? ""));

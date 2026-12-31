@@ -22,6 +22,14 @@
   margin-top: var(--space-5);
 }
 
+/* While the agents work, their map runs across the page above the plan. */
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
 .plan {
   display: grid;
   align-content: start;
@@ -66,7 +74,7 @@
     grid-row: 1;
   }
 
-  .plan {
+  .columns .plan {
     grid-column: 1;
     grid-row: 1;
   }

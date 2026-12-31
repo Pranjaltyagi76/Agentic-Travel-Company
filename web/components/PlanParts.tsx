@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { AGENTS } from "@/lib/agents";
 import { count, money, sentence, siteOf, temperature } from "@/lib/format";
+import { findOffers } from "@/lib/progress";
 import type { Budget, Day, Flight, Hotel, Offer, Plan } from "@/lib/types";
 
 import { LineIcon, type Look } from "./LineIcon";
@@ -318,8 +319,7 @@ export function Advice({ plan }: { plan: Plan }) {
 }
 
 export function Offers({ offers }: { offers?: Offer[] }) {
-  // Only offers that point at a real web page.
-  const found = (offers ?? []).filter((offer) => /^https?:\/\//.test(offer.url ?? ""));
+  const found = findOffers(offers);
   if (!found.length) return null;
   return (
     <Part title="Offers we found" look={AGENTS.deals_agent} state="settled" empty="">

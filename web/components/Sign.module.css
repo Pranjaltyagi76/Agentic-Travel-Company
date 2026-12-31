@@ -29,7 +29,7 @@
 
 /* Only where the words leave room for it. */
 @media (min-width: 64rem) {
-  .sign {
+  .withArt {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 20rem;
     align-items: center;

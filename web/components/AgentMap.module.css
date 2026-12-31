@@ -1,0 +1,280 @@
+.panel {
+  composes: card from "./Card.module.css";
+  display: grid;
+  gap: var(--space-4);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-5);
+}
+
+.top h2:focus-visible {
+  outline: none;
+}
+
+.now {
+  font-weight: 600;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.reconnecting {
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--note-soft);
+}
+
+/* Lines */
+
+.map {
+  /* The unit agentTracks.ts draws in. */
+  --unit: 0.0625rem;
+  position: relative;
+}
+
+.map svg {
+  display: block;
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.map > svg path {
+  stroke-width: 4;
+  /* The wide map is stretched sideways; its lines keep their thickness. */
+  vector-effect: non-scaling-stroke;
+}
+
+.map > svg .bed {
+  stroke: var(--line);
+}
+
+.map > svg .busy,
+.map > svg .travelled {
+  stroke: var(--agent);
+}
+
+.map > svg .busy {
+  stroke-dasharray: 8 8;
+}
+
+/* Stops */
+
+.stop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--control-line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  transition:
+    background-color var(--steady),
+    border-color var(--steady),
+    color var(--steady);
+}
+
+.working .mark {
+  border-color: var(--agent);
+  color: var(--agent);
+}
+
+.done .mark {
+  border-color: var(--agent);
+  background: var(--agent);
+  color: var(--surface);
+}
+
+.idle .mark {
+  border-style: dashed;
+}
+
+.words {
+  display: grid;
+  min-width: 0;
+  padding-top: var(--drop);
+  line-height: 1.25;
+}
+
+.name {
+  font-weight: 700;
+}
+
+.note {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting .name,
+.idle .name {
+  color: var(--muted);
+}
+
+.working .note {
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .map > svg .busy {
+    animation: travel 700ms linear infinite;
+  }
+
+  .working .mark::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border: 2px solid var(--agent);
+    border-radius: 50%;
+    animation: pulse 1.6s ease-out infinite;
+  }
+}
+
+@keyframes travel {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.8;
+  }
+
+  to {
+    opacity: 0;
+    scale: 1.6;
+  }
+}
+
+/* Tall: phones and tablets */
+
+.wide {
+  display: none !important;
+}
+
+@media (max-width: 63.99rem) {
+  .map {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-2);
+  }
+
+  .tall {
+    width: calc(76 * var(--unit));
+    height: calc(var(--height) * var(--unit));
+  }
+
+  .stop {
+    /* TALL.row in agentTracks.ts */
+    height: calc(52 * var(--unit));
+  }
+
+  .offRoute {
+    display: none;
+  }
+}
+
+.dot {
+  fill: var(--surface);
+  stroke: var(--control-line);
+  stroke-width: 3;
+}
+
+.dot.working,
+.dot.done {
+  stroke: var(--agent);
+}
+
+.dot.done {
+  fill: var(--agent);
+}
+
+/* Wide: the whole network */
+
+@media (min-width: 64rem) {
+  .wide {
+    display: block !important;
+    width: 100%;
+    height: calc(var(--height) * var(--unit));
+  }
+
+  .tall {
+    display: none !important;
+  }
+
+  .map > svg path {
+    stroke-width: 6;
+  }
+
+  .stop {
+    position: absolute;
+    top: calc(var(--y) * var(--unit));
+    left: calc(var(--x) * 100%);
+    translate: -50% -50%;
+  }
+
+  /* An agent on its own line: a station sign across it. */
+  .sign {
+    width: 24%;
+    height: 2.875rem;
+    padding: 0 var(--space-3) 0 0.375rem;
+    border: 2px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    transition: border-color var(--steady);
+  }
+
+  .sign.working,
+  .sign.done {
+    border-color: var(--agent);
+  }
+
+  .sign.idle {
+    border-style: dashed;
+  }
+
+  /* A stop everyone passes through: its words stand above the line. */
+  .trunk .mark {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-width: 3px;
+  }
+
+  .trunk .words {
+    position: absolute;
+    bottom: calc(100% + var(--space-2));
+    left: 50%;
+    width: 5.25rem;
+    translate: -50%;
+    text-align: center;
+  }
+
+  .trunk .name {
+    font-size: var(--text-small);
+  }
+
+  .trunk .note {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    white-space: normal;
+  }
+}
