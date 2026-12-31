@@ -379,7 +379,10 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         plan = trips.get_trip(trip_id)
         if plan is None:
             raise HTTPException(404, "Saved trip not found")
-        return public_plan(plan)
+        # Anyone with the link can read this, so leave out what the owner
+        # wrote when asking for changes.
+        return {key: value for key, value in public_plan(plan).items()
+                if key != "revision_history"}
 
     @app.post("/api/trips", status_code=201)
     def save_trip(body: NewTrip, user: Me):

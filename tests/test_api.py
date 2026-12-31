@@ -95,6 +95,23 @@ def test_plan_revise_approve_save(client, site):
     assert client.get(f"/api/trips/{trip_id}").status_code == 404
 
 
+def test_shared_trip_keeps_change_requests_private(client, site, db):
+    run_id = start(client)
+    read_stream(client, run_id)
+    trip_id = client.post(
+        "/api/trips", json={"run_id": run_id}).json()["trip_id"]
+    # As saved by plans that were changed, including before this was fixed.
+    plan = {"itinerary": [{"day": 1}], "revision_count": 1,
+            "revision_history": [{"comments": "SECRET", "request": {}}]}
+    db.execute("UPDATE saved_trips SET plan_json = ?",
+               (json.dumps(plan),))
+
+    response = site.browser().get(f"/api/trips/{trip_id}")
+    assert "SECRET" not in response.text
+    assert response.json()["plan"] == {
+        "itinerary": [{"day": 1}], "revision_count": 1}
+
+
 def test_unfinished_plan_cannot_be_used(client):
     run_id = start(client)
     assert client.post(f"/api/runs/{run_id}/decision",
