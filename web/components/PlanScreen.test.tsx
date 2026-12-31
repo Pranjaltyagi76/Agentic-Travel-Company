@@ -237,3 +237,28 @@ test("a station opens its agent's details, and closing goes back to it", async (
   expect(screen.queryByRole("region", { name: "Weather agent" })).toBeNull();
   expect(document.activeElement).toBe(station);
 });
+
+test("prices say where they came from and which ones are in the total", async () => {
+  run.plan = {
+    extracted_requirements: { destination: "Goa", origin: "Delhi", days: 3, travelers: 2 },
+    budget_report: { estimated_trip_cost: 24000, flight_cost: 20000, hotel_cost: 4000 },
+    flight_source: "LLM",
+    flight_options: [
+      { airline: "Costly Air", departure: "06:00", arrival: "Goa Mopa", estimated_price: 9000 },
+      { airline: "Cheap Air", departure: "Unknown", arrival: "09:00", estimated_price: 5000 },
+    ],
+    hotel_source: "Dummy",
+    hotel_options: [{ hotel_name: "Goa Grand", location: "Goa", price_per_night: 2000, rating: 4.5 }],
+  };
+  render(<PlanScreen id={ID} />);
+  const flights = await screen.findByRole("region", { name: "Flights" });
+  expect(within(flights).getByText(/general knowledge, not a search/)).toBeTruthy();
+  const [costly, cheap] = within(flights).getAllByRole("listitem");
+  expect(within(costly).getByText("Goa Mopa")).toBeTruthy();
+  expect(within(costly).queryByText("Used in your total")).toBeNull();
+  expect(within(cheap).getByText("Used in your total")).toBeTruthy();
+
+  const hotels = screen.getByRole("region", { name: "Hotels" });
+  expect(within(hotels).getByText(/made-up example/)).toBeTruthy();
+  expect(within(hotels).getByText("₹4,000 for 2 nights")).toBeTruthy();
+});

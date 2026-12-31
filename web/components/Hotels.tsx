@@ -1,0 +1,90 @@
+import { MapPin, Star } from "lucide-react";
+import type { CSSProperties } from "react";
+
+import { AGENTS } from "@/lib/agents";
+import { hotelInTotal, party, stayCost } from "@/lib/costs";
+import { count, money } from "@/lib/format";
+import type { Plan } from "@/lib/types";
+
+import styles from "./Hotels.module.css";
+import { Origin, Part, type PartState } from "./PlanParts";
+import { Bone } from "./Skeleton";
+
+export function Hotels({ plan, state }: { plan: Plan; state: PartState }) {
+  const { hotel_options: hotels, extracted_requirements: trip } = plan;
+  const { nights, rooms } = party(trip);
+  const chosen = hotelInTotal(plan);
+  return (
+    <Part
+      title="Hotels"
+      look={AGENTS.hotel_agent}
+      state={state}
+      empty="We didn’t find any hotels. Try a booking site."
+      skeleton={
+        <div className={styles.cards}>
+          {[1, 2, 3].map((n) => (
+            <Bone key={n} height="13rem" />
+          ))}
+        </div>
+      }
+    >
+      {!!hotels?.length && (
+        <>
+          {!plan.hotel_verified && (
+            <Origin source={plan.hotel_source} what="prices and ratings">
+              We haven’t checked whether rooms are free.
+            </Origin>
+          )}
+          <ul className={styles.cards}>
+            {hotels.map((hotel, index) => {
+              const stay = stayCost(hotel.price_per_night, trip);
+              return (
+                <li key={index} className={styles.card}>
+                  <div className={styles.about}>
+                    <h3>{hotel.hotel_name}</h3>
+                    {hotel.location && (
+                      <p className={styles.place}>
+                        <MapPin size={16} aria-hidden="true" />
+                        {hotel.location}
+                      </p>
+                    )}
+                    {hotel.rating > 0 ? <Rating of={hotel.rating} /> : <p className={styles.small}>No rating found</p>}
+                  </div>
+                  <div className={styles.price}>
+                    {hotel.price_per_night > 0 ? (
+                      <p>
+                        <strong>{money(hotel.price_per_night)}</strong> a night
+                      </p>
+                    ) : (
+                      <p>Price not found</p>
+                    )}
+                    {!!stay && !!nights && (
+                      <p className={styles.small}>
+                        {money(stay)} for {count(nights, "night")}
+                        {rooms > 1 && `, ${count(rooms, "room")}`}
+                      </p>
+                    )}
+                    {index === chosen && <p className={styles.chosen}>Used in your total</p>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Part>
+  );
+}
+
+function Rating({ of: rating }: { of: number }) {
+  const row = [1, 2, 3, 4, 5].map((n) => <Star key={n} size={16} fill="currentColor" strokeWidth={0} />);
+  return (
+    <p className={styles.rating}>
+      <span className={styles.stars} style={{ "--share": rating / 5 } as CSSProperties} aria-hidden="true">
+        <span>{row}</span>
+        <span>{row}</span>
+      </span>
+      {rating} out of 5
+    </p>
+  );
+}

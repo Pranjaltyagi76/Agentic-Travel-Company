@@ -24,14 +24,14 @@ const budget = {
   transport_cost: 8000,
   activities_cost: 12000,
   budget_status: "Within Budget",
-  budget_reason: "Return flights are about half of the cost. Food and scooters are cheap once you arrive.",
+  budget_reason: "Flights use the cheapest fare found, ₹15,500 each way, for 2 travellers going and coming back. The hotel uses the cheapest one listed, ₹6,400 a night for 4 nights and 1 room. Food, local transport and activities are rough estimates.",
   optimization_suggestions: [],
 };
 
 const flights = [
-  { airline: "IndiGo", departure: "05:55", arrival: "16:40", estimated_price: 31000 },
-  { airline: "Air India", departure: "13:20", arrival: "00:35", estimated_price: 34500 },
-  { airline: "Singapore Airlines", departure: "21:15", arrival: "11:50", estimated_price: 46200 },
+  { airline: "IndiGo", departure: "05:55", arrival: "16:40", estimated_price: 15500 },
+  { airline: "Air India", departure: "13:20", arrival: "00:35", estimated_price: 17250 },
+  { airline: "Singapore Airlines", departure: "21:15", arrival: "11:50", estimated_price: 23100 },
 ];
 
 const hotels = [
@@ -217,7 +217,8 @@ export const PLANNING = [
 export const HALFWAY = PLANNING.findIndex(({ event }) => event.agent === "budget_agent" && event.status === "completed") + 1;
 
 const shorter = { ...requirements, days: 4 };
-const cheaper = { ...budget, estimated_trip_cost: 111200, hotel_cost: 19200, food_cost: 12000, activities_cost: 10000 };
+const cheaper = { ...budget, estimated_trip_cost: 111200, hotel_cost: 19200, food_cost: 12000, activities_cost: 10000,
+  budget_reason: budget.budget_reason.replace("4 nights", "3 nights") };
 
 /** "Make it 4 days": the revision agent runs the affected agents in turn. */
 export const REVISION = [
@@ -259,6 +260,7 @@ export const PROBLEMS = {
   flight_options: [],
   hotel_options: hotels,
   hotel_verified: false,
+  hotel_source: "Dummy",
   weather_report: weather,
   itinerary: itinerary.slice(0, 2),
   deals_report: { offers: [] },

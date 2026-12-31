@@ -1,7 +1,3 @@
-.loading {
-  padding-block: var(--space-7);
-}
-
 .facts {
   display: flex;
   flex-wrap: wrap;

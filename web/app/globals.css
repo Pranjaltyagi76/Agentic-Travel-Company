@@ -38,6 +38,16 @@
   --line-deals: #c0264b;
   --line-itinerary: #6843bd;
 
+  /* The cost bar. Neighbours stay apart for colour-blind readers in this
+     order, so check again before changing either. */
+  --cost-flights: #1a5fc4;
+  --cost-hotel: #9c2f82;
+  --cost-food: #8a5d00;
+  --cost-transport: #00805a;
+  --cost-activities: #6843bd;
+  --on-cost: #ffffff;
+  --star: #b27b00;
+
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -98,6 +108,14 @@
     --line-weather: #5accdf;
     --line-deals: #ff8fa3;
     --line-itinerary: #bba3ff;
+
+    --cost-flights: #4a8cf0;
+    --cost-hotel: #cf5aa8;
+    --cost-food: #c9921a;
+    --cost-transport: #12a37a;
+    --cost-activities: #8a66e6;
+    --on-cost: #0c1310;
+    --star: #ffc20e;
 
     --shadow-control: 0 1px 2px rgb(0 0 0 / 0.4);
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -10px rgb(0 0 0 / 0.6);

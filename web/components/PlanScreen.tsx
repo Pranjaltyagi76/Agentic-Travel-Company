@@ -15,6 +15,7 @@ import { PlanBody } from "./PlanBody";
 import styles from "./PlanScreen.module.css";
 import { Review } from "./Review";
 import { Sign } from "./Sign";
+import { PlanSkeleton } from "./Skeleton";
 
 export function PlanScreen({ id }: { id: string }) {
   const { load, run, agents, log, reconnecting, reload, refresh, resume } = useRun(id);
@@ -75,11 +76,7 @@ export function PlanScreen({ id }: { id: string }) {
     );
   }
   if (!run) {
-    return (
-      <p role="status" className={styles.loading}>
-        Loading your plan…
-      </p>
-    );
+    return <PlanSkeleton>Loading your plan…</PlanSkeleton>;
   }
 
   const { plan } = run;

@@ -1,0 +1,130 @@
+.days {
+  --rail: color-mix(in srgb, var(--line-itinerary) 40%, var(--surface));
+}
+
+.day {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.day + .day {
+  margin-top: var(--space-6);
+}
+
+.stone {
+  align-self: start;
+  justify-self: start;
+  width: 4.5rem;
+  padding-bottom: var(--space-2);
+  overflow: hidden;
+  border: 2px solid var(--on-stone);
+  border-radius: 2.25rem 2.25rem 4px 4px;
+  background: #ffffff;
+  color: var(--on-stone);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+}
+
+.stone span {
+  display: block;
+  margin-bottom: var(--space-2);
+  padding: 1rem 0 0.35rem;
+  background: var(--stone);
+  font-size: var(--text-small);
+}
+
+.plan {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* The rail runs behind the marks, from the first to the last of the day. */
+
+.stops > div {
+  position: relative;
+  padding: 0 0 var(--space-4) 3rem;
+}
+
+.stops > div:last-child {
+  padding-bottom: 0;
+}
+
+.stops > div:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-block: 1rem -1rem;
+  left: calc(1rem - 2px);
+  width: 4px;
+  background: var(--rail);
+}
+
+.stops dt {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.activity dd {
+  font-weight: 600;
+}
+
+.mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--line-itinerary);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--line-itinerary);
+}
+
+.activity .mark {
+  background: var(--line-itinerary);
+  color: var(--surface);
+}
+
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-inline-start: 3rem;
+}
+
+.places li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0.15rem var(--space-3);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line-itinerary) 10%, var(--surface));
+  font-size: var(--text-small);
+}
+
+.places svg {
+  flex: none;
+}
+
+.waiting {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: var(--space-5);
+}
+
+.waiting > div {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+@media (min-width: 40rem) {
+  .day {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+}

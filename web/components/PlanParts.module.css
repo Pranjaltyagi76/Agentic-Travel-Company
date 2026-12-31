@@ -11,11 +11,14 @@
   gap: var(--space-2) var(--space-3);
 }
 
-.part > p {
+.content > p {
   max-width: 42rem;
 }
 
 .updating {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
   border-radius: 999px;
   background: var(--note-soft);
@@ -28,96 +31,47 @@
   padding-top: var(--drop);
 }
 
-/* Two lines of text to come. */
+.content,
 .placeholder {
   display: grid;
-  gap: var(--space-3);
-  padding-block: var(--space-2) var(--space-4);
-}
-
-.placeholder::before,
-.placeholder::after {
-  content: "";
-  height: 1rem;
-  border-radius: 999px;
-  background: var(--line);
-}
-
-.placeholder::before {
-  width: min(24rem, 90%);
-}
-
-.placeholder::after {
-  width: min(16rem, 60%);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .placeholder::before,
-  .placeholder::after {
-    animation: wait 1.6s ease-in-out infinite alternate;
+  .updating svg {
+    animation: turn 1s linear infinite;
   }
 
-  .placeholder::after {
-    animation-delay: 200ms;
+  /* Only what arrives while you watch, not a finished plan being opened. */
+  .arriving .content {
+    animation: arrive var(--steady) var(--ease);
   }
 }
 
-@keyframes wait {
+@keyframes turn {
   to {
-    opacity: 0.45;
+    rotate: 1turn;
   }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+
+.warning {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--note-soft);
+  font-weight: 600;
 }
 
 .quiet {
   color: var(--muted);
   font-size: var(--text-small);
-}
-
-/* Cost */
-
-.total strong {
-  display: block;
-  font-size: 2.5rem;
-  font-weight: 800;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.under,
-.over {
-  font-weight: 700;
-}
-
-.under {
-  color: var(--done);
-}
-
-.over {
-  color: var(--alert);
-}
-
-.costs {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.costs > div {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--space-1) var(--space-4);
-}
-
-.costs dd {
-  font-variant-numeric: tabular-nums;
-}
-
-.costs > div::after {
-  content: "";
-  grid-column: 1 / -1;
-  width: calc(var(--share) * 100%);
-  height: 8px;
-  border-radius: 4px;
-  background: var(--stone);
 }
 
 .bullets {
@@ -146,69 +100,7 @@
   background: linear-gradient(var(--line-trunk) 0 0) 0 / calc(var(--share) * 100%) 100% no-repeat var(--line);
 }
 
-/* Days, each marked by a kilometre stone */
-
-.days {
-  display: grid;
-  gap: var(--space-6);
-}
-
-.day {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.stone {
-  align-self: start;
-  justify-self: start;
-  width: 4.5rem;
-  padding-bottom: var(--space-2);
-  overflow: hidden;
-  border: 2px solid var(--on-stone);
-  border-radius: 2.25rem 2.25rem 4px 4px;
-  background: #ffffff;
-  color: var(--on-stone);
-  font-size: 2rem;
-  font-weight: 800;
-  line-height: 1;
-  text-align: center;
-}
-
-.stone span {
-  display: block;
-  margin-bottom: var(--space-2);
-  padding: 1rem 0 0.35rem;
-  background: var(--stone);
-  font-size: var(--text-small);
-}
-
-.times {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.times > div {
-  display: grid;
-}
-
-.times dt {
-  color: var(--muted);
-  font-size: var(--text-small);
-}
-
-@media (min-width: 40rem) {
-  .day {
-    grid-template-columns: 4.5rem 1fr;
-    gap: var(--space-5);
-  }
-
-  .times > div {
-    grid-template-columns: 6rem 1fr;
-    align-items: baseline;
-  }
-}
-
-/* Flights and hotels */
+/* Offers */
 
 .options > li {
   display: flex;
@@ -226,11 +118,6 @@
 .options div > span {
   color: var(--muted);
   font-size: var(--text-small);
-}
-
-.price {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Visa and weather */

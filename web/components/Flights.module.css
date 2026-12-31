@@ -1,0 +1,130 @@
+.passes {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* Punched where the stub tears off: two notches and a dashed line. */
+.pass {
+  --notch: 0.625rem;
+  --stub: 5.5rem;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--line-flight) 9%, var(--surface));
+  mask:
+    radial-gradient(circle at 0 calc(100% - var(--stub)), #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% calc(100% - var(--stub)), #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
+}
+
+.ticket {
+  display: grid;
+  align-content: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+  border-top: 6px solid var(--line-flight);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+
+.ticket h3 {
+  font-size: 1.0625rem;
+}
+
+.route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(2.5rem, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.end {
+  display: grid;
+  line-height: 1.3;
+}
+
+.end:last-child {
+  text-align: end;
+}
+
+.end strong {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.label {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.path {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--line-flight);
+}
+
+.path::before,
+.path::after {
+  content: "";
+  flex: 1;
+  border-top: 2px dashed currentColor;
+}
+
+.path svg {
+  flex: none;
+  rotate: 45deg;
+}
+
+.stub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  height: var(--stub);
+  margin-inline: var(--notch);
+  padding-inline: calc(var(--space-5) - var(--notch));
+  border-top: 2px dashed color-mix(in srgb, var(--line-flight) 45%, var(--surface));
+  font-size: var(--text-small);
+  line-height: 1.35;
+}
+
+.stub strong {
+  display: block;
+  font-size: 1.375rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.chosen {
+  color: var(--line-flight);
+  font-weight: 700;
+}
+
+@media (min-width: 40rem) {
+  .pass {
+    --stub: 11rem;
+    grid-template: 1fr / minmax(0, 1fr) var(--stub);
+    mask:
+      radial-gradient(circle at calc(100% - var(--stub)) 0, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) top / 100% 51% no-repeat,
+      radial-gradient(circle at calc(100% - var(--stub)) 100%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) bottom / 100% 51% no-repeat;
+  }
+
+  .ticket {
+    border-top: 0;
+    border-inline-start: 6px solid var(--line-flight);
+    border-radius: var(--radius-card) 0 0 var(--radius-card);
+  }
+
+  .stub {
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
+    height: auto;
+    margin: var(--notch) 0;
+    padding: var(--space-2) var(--space-4);
+    border-top: 0;
+    border-inline-start: 2px dashed color-mix(in srgb, var(--line-flight) 45%, var(--surface));
+  }
+}

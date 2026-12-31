@@ -12,6 +12,7 @@ import { Notice } from "./Notice";
 import { PlanBody } from "./PlanBody";
 import styles from "./PlanScreen.module.css";
 import { Sign } from "./Sign";
+import { PlanSkeleton } from "./Skeleton";
 import { TripActions } from "./TripActions";
 
 type Load =
@@ -64,11 +65,7 @@ export function SharedTrip({ id }: { id: string }) {
     );
   }
   if (load.state === "loading") {
-    return (
-      <p role="status" className={styles.loading}>
-        Loading the trip…
-      </p>
-    );
+    return <PlanSkeleton>Loading the trip…</PlanSkeleton>;
   }
 
   const facts = tripFacts(trip);

@@ -1,13 +1,14 @@
-import { ListChecks, Luggage } from "lucide-react";
+import { ListChecks, LoaderCircle, Luggage } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { AGENTS } from "@/lib/agents";
-import { count, money, sentence, siteOf, temperature } from "@/lib/format";
+import { count, sentence, siteOf, temperature } from "@/lib/format";
 import { criticScore, findOffers } from "@/lib/progress";
-import type { Budget, Day, Flight, Hotel, Offer, Plan } from "@/lib/types";
+import type { Offer, Plan } from "@/lib/types";
 
 import { LineIcon, type Look } from "./LineIcon";
 import styles from "./PlanParts.module.css";
+import { Bone } from "./Skeleton";
 
 export type PartState = "waiting" | "updating" | "settled";
 
@@ -20,6 +21,7 @@ export function Part({
   look,
   state,
   empty,
+  skeleton,
   children,
 }: {
   title: string;
@@ -27,6 +29,8 @@ export function Part({
   state: PartState;
   /** Said when the agents finished without finding anything. */
   empty: string;
+  /** The shape of what is coming, to stand in for it. */
+  skeleton?: ReactNode;
   children?: ReactNode;
 }) {
   const id = title.toLowerCase().replaceAll(" ", "-");
@@ -35,208 +39,64 @@ export function Part({
       <div className={styles.heading}>
         <LineIcon look={look} />
         <h2 id={id}>{title}</h2>
-        {state === "updating" && <span className={styles.updating}>Updating…</span>}
+        {state === "updating" && (
+          <span className={styles.updating}>
+            <LoaderCircle size={16} aria-hidden="true" /> Updating…
+          </span>
+        )}
       </div>
-      {children ||
+      {(children && <div className={styles.content}>{children}</div>) ||
         (state === "settled" ? (
           <p className={styles.quiet}>{empty}</p>
         ) : (
           <div className={styles.placeholder}>
             <span className="sr-only">Not ready yet</span>
+            {skeleton ?? (
+              <>
+                <Bone width="60%" />
+                <Bone width="80%" />
+              </>
+            )}
           </div>
         ))}
     </section>
   );
 }
 
-function Estimated({ children }: { children: ReactNode }) {
-  return <p className={styles.quiet}>{children}</p>;
-}
-
-export function Costs({ budget, state }: { budget?: Budget; state: PartState }) {
-  const total = budget?.estimated_trip_cost;
-  if (!budget || !total) {
-    return <Part title="Cost" look={AGENTS.budget_agent} state={state} empty="We couldn’t estimate the cost of this trip." />;
-  }
-  const limit = budget.user_budget ?? 0;
-  const left = limit - total;
-  const rows = [
-    ["Flights", budget.flight_cost],
-    ["Hotel", budget.hotel_cost],
-    ["Food", budget.food_cost],
-    ["Local transport", budget.transport_cost],
-    ["Activities", budget.activities_cost],
-  ] as const;
-
-  return (
-    <Part title="Cost" look={AGENTS.budget_agent} state={state} empty="">
-      <p className={styles.total}>
-        <strong>{money(total)}</strong> estimated for the whole trip
+/** How far to trust prices nobody has confirmed. */
+export function Origin({ source, what, children }: {
+  /** `source` in backend tools; older plans may not have one. */
+  source?: string;
+  what: string;
+  children: ReactNode;
+}) {
+  if (source === "Dummy") {
+    return (
+      <p className={styles.warning}>
+        No source answered, so this is a made-up example, not a real option.
+        Ask for changes to try again.
       </p>
-      {limit > 0 && (
-        <p className={left < 0 ? styles.over : styles.under}>
-          {left < 0
-            ? `${money(-left)} over your ${money(limit)} budget`
-            : left === 0
-              ? `Exactly your ${money(limit)} budget`
-              : `${money(left)} under your ${money(limit)} budget`}
-        </p>
-      )}
-      <dl className={styles.costs}>
-        {rows.map(([label, amount]) =>
-          amount ? (
-            <div
-              key={label}
-              style={{ "--share": Math.min(1, amount / total) } as CSSProperties}
-            >
-              <dt>{label}</dt>
-              <dd>{money(amount)}</dd>
-            </div>
-          ) : null,
-        )}
-      </dl>
-      {budget.budget_reason && <p>{budget.budget_reason}</p>}
-      {left < 0 && !!budget.optimization_suggestions?.length && (
-        <>
-          <h3>Ways to spend less</h3>
-          <Bullets items={budget.optimization_suggestions} />
-        </>
-      )}
-    </Part>
+    );
+  }
+  return (
+    <p className={styles.quiet}>
+      {source === "LLM"
+        ? `Rough ${what} from the AI’s general knowledge, not a search. `
+        : source
+          ? `Rough ${what} from a web search, not live offers. `
+          : `Rough ${what}, not live offers. `}
+      {children}
+    </p>
   );
 }
 
-function Bullets({ items }: { items: string[] }) {
+export function Bullets({ items }: { items: string[] }) {
   return (
     <ul className={styles.bullets}>
       {items.map((item) => (
         <li key={item}>{item}</li>
       ))}
     </ul>
-  );
-}
-
-const TIMES = [
-  ["Breakfast", "breakfast"],
-  ["Morning", "morning_activity"],
-  ["Lunch", "lunch"],
-  ["Afternoon", "afternoon_activity"],
-  ["Dinner", "dinner"],
-] as const;
-
-export function Itinerary({ days, state }: { days?: Day[]; state: PartState }) {
-  return (
-    <Part
-      title="Day by day"
-      look={AGENTS.itinerary_agent}
-      state={state}
-      empty="We couldn’t draft the days. Ask for changes to try again."
-    >
-      {!!days?.length && (
-        <ol className={styles.days}>
-          {days.map((day, index) => (
-            <li key={index} className={styles.day}>
-              <h3 className={styles.stone}>
-                <span>Day</span> {day.day}
-              </h3>
-              <dl className={styles.times}>
-                {TIMES.map(([label, key]) =>
-                  day[key] ? (
-                    <div key={key}>
-                      <dt>{label}</dt>
-                      <dd>{day[key]}</dd>
-                    </div>
-                  ) : null,
-                )}
-              </dl>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Part>
-  );
-}
-
-const price = (amount: number, suffix = "") =>
-  amount > 0 ? money(amount) + suffix : "Price not found";
-
-export function Flights({ flights, verified, state }: {
-  flights?: Flight[];
-  verified?: boolean;
-  state: PartState;
-}) {
-  return (
-    <Part
-      title="Flights"
-      look={AGENTS.flight_agent}
-      state={state}
-      empty="We didn’t find any flights. Try an airline or booking site."
-    >
-      {!!flights?.length && (
-        <>
-          {!verified && (
-            <Estimated>
-              Rough fares from a web search, not live offers. Check the airline
-              for times and the current fare.
-            </Estimated>
-          )}
-          <ul className={styles.options}>
-            {flights.map((flight, index) => (
-              <li key={index}>
-                <div>
-                  <strong>{flight.airline}</strong>
-                  <span>
-                    {flight.departure} to {flight.arrival}
-                  </span>
-                </div>
-                <span className={styles.price}>{price(flight.estimated_price)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </Part>
-  );
-}
-
-export function Hotels({ hotels, verified, state }: {
-  hotels?: Hotel[];
-  verified?: boolean;
-  state: PartState;
-}) {
-  return (
-    <Part
-      title="Hotels"
-      look={AGENTS.hotel_agent}
-      state={state}
-      empty="We didn’t find any hotels. Try a booking site."
-    >
-      {!!hotels?.length && (
-        <>
-          {!verified && (
-            <Estimated>
-              Rough prices from a web search. We haven’t checked whether rooms
-              are free.
-            </Estimated>
-          )}
-          <ul className={styles.options}>
-            {hotels.map((hotel, index) => (
-              <li key={index}>
-                <div>
-                  <strong>{hotel.hotel_name}</strong>
-                  <span>
-                    {[hotel.location, hotel.rating > 0 && `Rated ${hotel.rating} out of 5`]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </div>
-                <span className={styles.price}>{price(hotel.price_per_night, " a night")}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </Part>
   );
 }
 
@@ -332,10 +192,10 @@ export function Offers({ offers }: { offers?: Offer[] }) {
   if (!found.length) return null;
   return (
     <Part title="Offers we found" look={AGENTS.deals_agent} state="settled" empty="">
-      <Estimated>
+      <p className={styles.quiet}>
         We found these on the web and couldn’t confirm them. Check each offer on
         the site before you rely on it.
-      </Estimated>
+      </p>
       <ul className={styles.options}>
         {found.map((offer) => (
           <li key={offer.url + offer.title}>

@@ -1,0 +1,84 @@
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-4);
+}
+
+.card {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-top: 6px solid var(--line-hotel);
+  border-radius: var(--radius-card);
+}
+
+.about {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.about h3 {
+  font-size: 1.125rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.place,
+.small,
+.rating {
+  color: var(--muted);
+  font-size: var(--text-small);
+  line-height: 1.35;
+}
+
+.place,
+.rating {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.place svg {
+  flex: none;
+}
+
+/* Grey stars with the same stars in yellow over them, cut to the rating. */
+.stars {
+  position: relative;
+  flex: none;
+  color: var(--line);
+}
+
+.stars > span {
+  display: flex;
+}
+
+.stars > span + span {
+  position: absolute;
+  inset: 0;
+  color: var(--star);
+  clip-path: inset(0 calc((1 - var(--share)) * 100%) 0 0);
+}
+
+.price {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  background: color-mix(in srgb, var(--line-hotel) 8%, var(--surface));
+  font-size: var(--text-small);
+  line-height: 1.35;
+}
+
+.price strong {
+  font-size: 1.375rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.chosen {
+  color: var(--line-hotel);
+  font-weight: 700;
+}

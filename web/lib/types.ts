@@ -69,8 +69,10 @@ export type Plan = {
   budget_report?: Budget;
   flight_options?: Flight[];
   flight_verified?: boolean;
+  flight_source?: string;
   hotel_options?: Hotel[];
   hotel_verified?: boolean;
+  hotel_source?: string;
   visa_report?: Visa;
   weather_report?: Weather;
   itinerary?: Day[];
