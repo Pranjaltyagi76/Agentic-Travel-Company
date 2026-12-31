@@ -22,11 +22,13 @@ const user = { name: "Asha Rao", email: "asha@example.com" };
 let signedIn = true;
 
 /** Events that have already happened, or are still to come from now on. */
-const past = (events) => events.map(({ event }) => ({ due: 0, event }));
+const OPENED = Date.now();
+const stamped = (time, event) => ({ ...event, at: time / 1000 });
+const past = (events) => events.map(({ at, event }) => ({ due: 0, event: stamped(OPENED + at, event) }));
 const stuck = (events) => events.map(({ event }) => ({ due: NEVER, event }));
 const live = (events) => {
   const now = Date.now();
-  return events.map(({ at, event }) => ({ due: now + at / SPEED, event }));
+  return events.map(({ at, event }) => ({ due: now + at / SPEED, event: stamped(now + at / SPEED, event) }));
 };
 
 /**

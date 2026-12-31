@@ -1,0 +1,50 @@
+.feed {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.feed h3 {
+  font-size: 1.25rem;
+}
+
+.feed ol {
+  display: grid;
+  gap: var(--space-3);
+  max-height: 17rem;
+  overflow-y: auto;
+}
+
+.feed li {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  line-height: 1.35;
+}
+
+.feed li > div {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 4px solid var(--agent);
+}
+
+.time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.detail {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .feed li {
+    animation: appear var(--steady) var(--ease);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    translate: 0 -0.5rem;
+  }
+}

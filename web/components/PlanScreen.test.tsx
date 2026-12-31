@@ -211,3 +211,29 @@ test("a change past today's limit says when more are allowed", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Update plan" }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/You’ve used all of today’s changes/);
 });
+
+test("a station opens its agent's details, and closing goes back to it", async () => {
+  run = { ...run, status: "running", plan: {} };
+  render(<PlanScreen id={ID} />);
+  await waitFor(() => expect(FakeEventSource.opened).toHaveLength(1));
+  FakeEventSource.last.agent(1, { agent: "weather_agent", status: "started", at: 100 });
+  FakeEventSource.last.agent(2, {
+    agent: "weather_agent",
+    status: "completed",
+    at: 101.4,
+    source: "OpenWeather",
+    data: { weather_report: { temperature: "29°C", condition: "clear sky" } },
+  });
+
+  const station = screen.getByRole("button", { name: /^Weather/ });
+  await userEvent.click(station);
+  const details = screen.getByRole("region", { name: "Weather agent" });
+  expect(document.activeElement?.textContent).toBe("Weather agent");
+  for (const text of ["29°C, clear sky", "OpenWeather", "1.4 seconds"]) {
+    expect(within(details).getByText(text)).toBeTruthy();
+  }
+
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("region", { name: "Weather agent" })).toBeNull();
+  expect(document.activeElement).toBe(station);
+});

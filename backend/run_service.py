@@ -48,6 +48,17 @@ PLAN_KEYS = (
     "revision_history", "revision_count",
 )
 
+# The tool behind each research agent, as named in tool_logs.
+AGENT_TOOLS = {
+    "flight_agent": "Flight Tool",
+    "hotel_agent": "Hotel Tool",
+    "visa_agent": "Visa Tool",
+    "weather_agent": "Weather Tool",
+    "deals_agent": "Deals Tool",
+    "itinerary_agent": "Itinerary Tool",
+}
+SOURCES = ("Tavily + LLM", "LLM", "OpenWeather")
+
 BUSY_MESSAGE = (
     "The AI service has reached its usage limit. Please try again later."
 )
@@ -58,6 +69,18 @@ FAILED_MESSAGE = (
 
 def public_plan(state):
     return {key: state[key] for key in PLAN_KEYS if key in (state or {})}
+
+
+def source_of(agent, result):
+    """Where an agent's data came from; "none" if every source failed.
+
+    Parallel agents can see each other's log entries, so look for its own.
+    """
+    for entry in reversed((result or {}).get("tool_logs") or []):
+        if entry.get("tool") == AGENT_TOOLS.get(agent):
+            source = entry.get("source")
+            return source if entry.get("success") and source in SOURCES else "none"
+    return None
 
 
 def _error_message(exc):
@@ -160,7 +183,9 @@ class _Worker:
         # LangGraph announces them again without rerunning them.
         saved = [t for t in snapshot.tasks if t.name not in snapshot.next]
         for task in saved:
-            self._log_agent(task.name, "completed", task.result)
+            # It finished before the cut-off, but nobody noted when.
+            self._log_agent(
+                task.name, "completed", task.result, timed=False)
         skip = {task.id for task in saved}
 
         for mode, event in self._graph.stream(
@@ -179,10 +204,16 @@ class _Worker:
         snapshot = self._graph.get_state(config)
         return AWAITING_REVIEW if snapshot.next else APPROVED
 
-    def _log_agent(self, agent, status, result=None):
+    def _log_agent(self, agent, status, result=None, timed=True):
         event = {"agent": agent, "status": status}
+        if timed:
+            event["at"] = round(time.time(), 3)
         if status == "completed":
-            event["data"] = public_plan(dict(result or {}))
+            result = dict(result or {})
+            event["data"] = public_plan(result)
+            source = source_of(agent, result)
+            if source:
+                event["source"] = source
         self._seq += 1
         self._store.add_event(self._run_id, self._seq, event)
 

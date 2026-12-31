@@ -272,7 +272,8 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
     ):
         """Live progress as server-sent events; also does the planning.
 
-        `agent` events say which agent started or completed, with its results.
+        `agent` events say which agent started or completed and when (`at`, in
+        seconds since 1970), with its results and the `source` of its data.
         `end` carries the status the run reached; close the EventSource then,
         or it reconnects. Reconnecting is safe at any time: it replays missed
         events and resumes the run if its server went away. A browser only

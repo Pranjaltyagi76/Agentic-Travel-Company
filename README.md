@@ -233,7 +233,7 @@ session. A plan is only shown to the person who asked for it; another
 person gets a 404. Saved trips are readable by anyone with the link.
 
 The stream sends an `agent` event when each agent starts and completes, with
-its results, then one `end` event. Close the `EventSource` on `end`. If the
+the time, its results and where its data came from, then one `end` event. Close the `EventSource` on `end`. If the
 connection or the server drops before that, reconnecting replays the missed
 events and continues from the last finished agent.
 

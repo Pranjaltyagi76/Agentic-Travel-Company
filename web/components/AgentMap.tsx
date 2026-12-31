@@ -1,10 +1,13 @@
 import { UserRound } from "lucide-react";
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
+import type { Entry } from "@/lib/activity";
 import { AGENTS, RESEARCH, type AgentId } from "@/lib/agents";
 import { headline, isRevision, stations, type Agents, type Station } from "@/lib/progress";
 import type { Plan } from "@/lib/types";
 
+import { ActivityFeed } from "./ActivityFeed";
+import { AgentDetails } from "./AgentDetails";
 import { TALL, tallTracks, tallX, tallY, WIDE, wideSpot, wideTracks, type Stop, type Track } from "./agentTracks";
 import styles from "./AgentMap.module.css";
 
@@ -20,8 +23,9 @@ const STOPS: Stop[] = [
  * The agents as a metro map, live. Wide screens get the whole network, phones
  * a vertical one with only this round's route. Both draw the same list.
  */
-export function AgentMap({ agents, plan, reconnecting, focus }: {
+export function AgentMap({ agents, log, plan, reconnecting, focus }: {
   agents: Agents;
+  log: Entry[];
   plan: Plan;
   reconnecting: boolean;
   /** Move here, because the user just asked for this work. */
@@ -31,6 +35,13 @@ export function AgentMap({ agents, plan, reconnecting, focus }: {
   useEffect(() => {
     if (focus) heading.current?.focus();
   }, [focus]);
+
+  const [open, setOpen] = useState<AgentId>();
+  const buttons = useRef(new Map<AgentId, HTMLButtonElement | null>());
+  const close = () => {
+    if (open) buttons.current.get(open)?.focus();
+    setOpen(undefined);
+  };
 
   const revising = isRevision(agents);
   const all = stations(agents, plan);
@@ -76,6 +87,17 @@ export function AgentMap({ agents, plan, reconnecting, focus }: {
             const { name, icon: Icon } = stop === "you" ? YOU : AGENTS[stop];
             const { status, note } = at(stop);
             const { x, y, sign } = wideSpot(stop);
+            const face = (
+              <>
+                <span className={styles.mark} aria-hidden="true">
+                  <Icon size={18} strokeWidth={2.25} />
+                </span>
+                <span className={styles.words}>
+                  <span className={styles.name}>{name}</span>{" "}
+                  <span className={styles.note}>{note}</span>
+                </span>
+              </>
+            );
             return (
               <li
                 key={stop}
@@ -87,17 +109,52 @@ export function AgentMap({ agents, plan, reconnecting, focus }: {
                 ].filter(Boolean).join(" ")}
                 style={{ ...lineOf(stop), "--x": x / WIDE.width, "--y": y } as CSSProperties}
               >
-                <span className={styles.mark} aria-hidden="true">
-                  <Icon size={18} strokeWidth={2.25} />
-                </span>
-                <span className={styles.words}>
-                  <span className={styles.name}>{name}</span>{" "}
-                  <span className={styles.note}>{note}</span>
-                </span>
+                {stop === "you" ? (
+                  <div className={styles.face}>{face}</div>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.face}
+                    ref={(node) => {
+                      buttons.current.set(stop, node);
+                    }}
+                    aria-expanded={open === stop}
+                    aria-controls="agent-details"
+                    onClick={(event) => {
+                      if (open === stop) return close();
+                      setOpen(stop);
+                      // Clear of the sheet that opens over the foot of a phone.
+                      event.currentTarget.scrollIntoView?.({ block: "nearest" });
+                    }}
+                  >
+                    {face}
+                  </button>
+                )}
               </li>
             );
           })}
         </ol>
+      </div>
+
+      <div className={styles.more}>
+        <div id="agent-details">
+          {open ? (
+            <AgentDetails
+              key={open}
+              agent={open}
+              station={all[open]}
+              log={log}
+              plan={plan}
+              onClose={close}
+            />
+          ) : (
+            <p className={styles.hint}>
+              Choose a station to see what that agent does, what it found and
+              how long it took.
+            </p>
+          )}
+        </div>
+        <ActivityFeed log={log} />
       </div>
 
       <p className={styles.hint}>

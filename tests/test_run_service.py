@@ -1,5 +1,6 @@
 """Runs must survive cut-off servers without repeating or losing work."""
 
+import json
 import threading
 import time
 
@@ -287,3 +288,29 @@ def test_usage_is_counted_per_run(service, travel):
     travel.hooks = {"revision_agent": lambda: model.invoke("hi")}
     decide(service, runs[0], "REJECTED")
     assert advance(service, runs[0]).usage["llm_calls"] == 2
+
+
+def test_events_say_when_and_from_where(service, travel):
+    before = time.time()
+    run_id = service.store.create("Goa")
+    advance(service, run_id)
+    events = [json.loads(e) for _, e in service.store.events(run_id)]
+    times = [event["at"] for event in events]
+    assert times == sorted(times)
+    assert before - 1 <= times[0] <= time.time()
+
+
+def test_source_of_an_agents_data():
+    logs = [
+        {"tool": "Flight Tool", "source": "LLM", "success": True},
+        {"tool": "Flight Tool", "source": "Tavily + LLM", "success": True},
+        # Written by an agent running beside it.
+        {"tool": "Hotel Tool", "source": "Dummy", "success": False},
+    ]
+    assert rs.source_of("flight_agent", {"tool_logs": logs}) == "Tavily + LLM"
+    assert rs.source_of("hotel_agent", {"tool_logs": logs}) == "none"
+    assert rs.source_of("visa_agent", {"tool_logs": logs}) is None
+    assert rs.source_of("budget_agent", {"tool_logs": logs}) is None
+    # Only names we know reach the user, never text from an error.
+    odd = [{"tool": "Visa Tool", "source": "key gsk_123", "success": True}]
+    assert rs.source_of("visa_agent", {"tool_logs": odd}) == "none"

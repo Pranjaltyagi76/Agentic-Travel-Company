@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
 
+import { addEntry, type Entry } from "./activity";
 import { ApiError, getRun, streamUrl } from "./api";
 import { applyEvent, type Agents } from "./progress";
 import type { AgentEvent, Run } from "./types";
@@ -12,6 +13,8 @@ type State = {
   load: "loading" | "ready" | "missing" | "signed_out" | "unreachable";
   run?: Run;
   agents: Agents;
+  /** What the agents did in this round, oldest first. */
+  log: Entry[];
   reconnecting: boolean;
 };
 
@@ -37,6 +40,7 @@ export function reducer(state: State, action: Action): State {
       return {
         ...state,
         agents: applyEvent(state.agents, action.event),
+        log: addEntry(state.log, action.event, plan),
         run: { ...state.run, plan },
       };
     }
@@ -47,6 +51,7 @@ export function reducer(state: State, action: Action): State {
         run: { ...state.run, status: "running", error: "" },
         // Show the new round at once, not the finished one until news arrives.
         agents: action.revising ? { revision_agent: "started" } : state.agents,
+        log: action.revising ? [] : state.log,
       };
     case "connection":
       return { ...state, reconnecting: action.lost };
@@ -58,6 +63,7 @@ export function useRun(id: string) {
   const [state, dispatch] = useReducer(reducer, {
     load: "loading",
     agents: {},
+    log: [],
     reconnecting: false,
   });
   const lastEvent = useRef(0);

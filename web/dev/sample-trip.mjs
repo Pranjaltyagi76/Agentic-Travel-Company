@@ -173,9 +173,17 @@ const results = {
 };
 
 const started = (at, agent) => ({ at, event: { agent, status: "started" } });
+const sources = {
+  flight_agent: "Tavily + LLM",
+  hotel_agent: "Tavily + LLM",
+  visa_agent: "Tavily + LLM",
+  weather_agent: "OpenWeather",
+  deals_agent: "Tavily + LLM",
+  itinerary_agent: "LLM",
+};
 const completed = (at, agent, data = results[agent]) => ({
   at,
-  event: { agent, status: "completed", data },
+  event: { agent, status: "completed", data, source: sources[agent] },
 });
 
 /** Every event of a first plan, with when it happens in milliseconds. */

@@ -115,7 +115,10 @@ def revision_agent(state):
         out = agent(work_state)
         result = {k: out[k] for k in keys if k in out}
         updates.update(result)
-        report_progress({**progress, "status": "completed", "data": result})
+        # The tool log only says where the results came from; the API doesn't
+        # pass it on.
+        report_progress({**progress, "status": "completed", "data": {
+            **result, "tool_logs": out.get("tool_logs", [])}})
 
     rerun("budget", budget_agent, ["budget_report"])
     rerun("flight", flight_agent, [

@@ -79,7 +79,7 @@ function cheapest(prices: number[]) {
   return known.length ? ` from ${money(Math.min(...known))}` : "";
 }
 
-function resultOf(id: AgentId, plan: Plan): string | undefined {
+export function resultOf(id: AgentId, plan: Plan): string | undefined {
   const flights = plan.flight_options ?? [];
   const hotels = plan.hotel_options ?? [];
   switch (id) {
@@ -117,12 +117,25 @@ function resultOf(id: AgentId, plan: Plan): string | undefined {
       return offers.length ? `${count(offers.length, "offer")} found` : "Nothing found";
     }
     case "supervisor_agent":
-      return "Plan checked";
+      switch (plan.supervisor_report?.remarks?.length) {
+        case undefined:
+          return "Plan checked";
+        case 0:
+          return "Everything checks out";
+        default:
+          return `${count(plan.supervisor_report!.remarks!.length, "problem")} found`;
+      }
     case "critic_agent":
-      return "Plan reviewed";
+      return criticScore(plan) === undefined ? "Plan reviewed" : `Scored ${criticScore(plan)} out of 100`;
     case "revision_agent":
       return "Changes understood";
   }
+}
+
+/** The critic's score, if it gave a sensible one: it comes from the AI. */
+export function criticScore(plan: Plan): number | undefined {
+  const score = plan.critic_report?.critic_score;
+  return typeof score === "number" && score >= 0 && score <= 100 ? Math.round(score) : undefined;
 }
 
 /** Only offers that point at a real web page. */

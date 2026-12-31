@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { AGENTS } from "@/lib/agents";
 import { count, money, sentence, siteOf, temperature } from "@/lib/format";
-import { findOffers } from "@/lib/progress";
+import { criticScore, findOffers } from "@/lib/progress";
 import type { Budget, Day, Flight, Hotel, Offer, Plan } from "@/lib/types";
 
 import { LineIcon, type Look } from "./LineIcon";
@@ -299,9 +299,18 @@ export function BeforeYouGo({ plan, state }: { plan: Plan; state: PartState }) {
 /** What the reviewing agent thinks; nothing to say means nothing to show. */
 export function Advice({ plan }: { plan: Plan }) {
   const { weaknesses = [], recommendations = [] } = plan.critic_report ?? {};
-  if (!weaknesses.length && !recommendations.length) return null;
+  const score = criticScore(plan);
+  if (score === undefined && !weaknesses.length && !recommendations.length) return null;
   return (
     <Part title="Our reviewer’s notes" look={{ icon: ListChecks, line: "var(--line-trunk)" }} state="settled" empty="">
+      {score !== undefined && (
+        <div className={styles.score}>
+          <p>
+            <strong>{score}</strong> out of 100 for how well the plan fits your request
+          </p>
+          <div className={styles.meter} style={{ "--share": score / 100 } as CSSProperties} />
+        </div>
+      )}
       {!!weaknesses.length && (
         <>
           <h3>Weak points</h3>

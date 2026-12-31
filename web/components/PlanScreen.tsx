@@ -17,7 +17,7 @@ import { Review } from "./Review";
 import { Sign } from "./Sign";
 
 export function PlanScreen({ id }: { id: string }) {
-  const { load, run, agents, reconnecting, reload, refresh, resume } = useRun(id);
+  const { load, run, agents, log, reconnecting, reload, refresh, resume } = useRun(id);
   const wasRunning = useRef(false);
   const [announcement, setAnnouncement] = useState("");
   // Set once the user sends the agents back to work from this page.
@@ -100,7 +100,7 @@ export function PlanScreen({ id }: { id: string }) {
   };
 
   const map = (
-    <AgentMap key="map" agents={agents} plan={plan} reconnecting={reconnecting} focus={follow} />
+    <AgentMap key="map" agents={agents} log={log} plan={plan} reconnecting={reconnecting} focus={follow} />
   );
   const aside = (
     <aside key="aside">

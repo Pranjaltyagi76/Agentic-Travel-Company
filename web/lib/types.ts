@@ -74,7 +74,8 @@ export type Plan = {
   visa_report?: Visa;
   weather_report?: Weather;
   itinerary?: Day[];
-  critic_report?: { weaknesses?: string[]; recommendations?: string[] };
+  supervisor_report?: { remarks?: string[] };
+  critic_report?: { critic_score?: number; weaknesses?: string[]; recommendations?: string[] };
   deals_report?: { offers?: Offer[] };
   revision_count?: number;
 };
@@ -137,4 +138,8 @@ export type AgentEvent = {
   agent: string;
   status: "started" | "completed";
   data?: Plan;
+  /** When it happened, in seconds since 1970. Older plans don't say. */
+  at?: number;
+  /** Where the agent's data came from, once it has finished. */
+  source?: string;
 };
