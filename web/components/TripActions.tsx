@@ -1,5 +1,6 @@
 "use client";
 
+import { Bookmark, Download, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
@@ -76,17 +77,20 @@ export function TripActions({ runId, savedTripId, tripId: givenTrip, title }: Pr
     <div className={styles.actions}>
       {runId && !tripId && (
         <Button busy={busy === "save" && "Saving…"} onClick={save}>
+          <Bookmark size={20} aria-hidden="true" />
           Save to your trips
         </Button>
       )}
       <Button ref={shareButton} look="secondary" busy={busy === "share" && "Getting the link…"} onClick={share}>
+        <Share2 size={20} aria-hidden="true" />
         Share a link
       </Button>
       <a
-        className={`${buttons.button} ${buttons.secondary} ${styles.link}`}
+        className={`${buttons.button} ${buttons.secondary}`}
         href={pdfUrl(source)}
         download
       >
+        <Download size={20} aria-hidden="true" />
         Download PDF
       </a>
       <p role="status" className={styles.status}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { MapPinned } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
@@ -56,7 +57,7 @@ export function TripMap({ source }: { source: PlanSource }) {
   const located = data?.days.some((day) => day.places.length);
 
   return (
-    <Part title="Map" state="settled" empty="">
+    <Part title="Map" look={{ icon: MapPinned, line: "var(--line-itinerary)" }} state="settled" empty="">
       {load.state === "failed" ? (
         <>
           <p className={parts.quiet}>We couldn’t load the map.</p>

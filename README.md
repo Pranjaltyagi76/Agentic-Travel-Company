@@ -166,6 +166,19 @@ Sign in with Google, describe a trip, watch the agents work on it, then
 approve the plan or ask for changes. An approved plan can be saved to your
 trips, shared as a read-only link, or downloaded as a PDF.
 
+### 🎨 Work on the website without keys
+
+To change how the site looks, you don't need the backend, any keys or a
+sign-in. This replays a made-up trip in its place and spends no AI quota:
+
+```bash
+cd web
+npm run replay
+```
+
+Run `npm run dev` in a second terminal, then open `http://localhost:8000` for a
+list of every state a plan can be in.
+
 ### 🗄️ Database (needed for deployment)
 
 Paused runs, the tool cache, saved trips and trip memory go to Postgres when

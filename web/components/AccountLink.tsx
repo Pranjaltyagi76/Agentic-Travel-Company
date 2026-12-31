@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleUserRound, LogIn } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -16,7 +17,8 @@ export function AccountLink() {
   if (me.user) {
     return (
       <Link href="/account" className={styles.link}>
-        Your account
+        <CircleUserRound size={20} aria-hidden="true" />
+        <span className={styles.account}>Your account</span>
       </Link>
     );
   }
@@ -24,6 +26,7 @@ export function AccountLink() {
   // A full page load: the server sends the browser on to Google.
   return (
     <a href={loginUrl(path === "/account" ? "/" : path)} className={styles.link}>
+      <LogIn size={20} aria-hidden="true" />
       Sign in
     </a>
   );

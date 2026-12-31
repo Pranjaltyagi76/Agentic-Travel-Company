@@ -1,0 +1,10 @@
+.icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--agent) 13%, var(--surface));
+  color: var(--agent);
+}

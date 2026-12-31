@@ -1,7 +1,8 @@
 .trips {
+  composes: card from "./Card.module.css";
   display: grid;
   gap: var(--space-3);
-  margin-top: var(--space-6);
+  margin-top: var(--space-5);
 }
 
 .trips h2:focus-visible {

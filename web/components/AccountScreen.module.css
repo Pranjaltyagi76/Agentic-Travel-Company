@@ -13,11 +13,11 @@
 }
 
 .section {
+  composes: card from "./Card.module.css";
   display: grid;
   gap: var(--space-3);
   justify-items: start;
-  max-width: 40rem;
-  margin-top: var(--space-6);
+  margin-top: var(--space-5);
 }
 
 .limits {

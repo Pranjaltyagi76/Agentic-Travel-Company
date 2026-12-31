@@ -1,5 +1,38 @@
 .link {
-  display: inline-block;
-  padding-block: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: calc(var(--space-1) + var(--drop)) var(--space-4) var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-control);
   font-weight: 700;
+  text-decoration: none;
+  transition: border-color var(--quick);
+}
+
+.link svg {
+  margin-top: calc(-1 * var(--drop));
+}
+
+.link:hover {
+  border-color: var(--control-line);
+}
+
+/* On a phone the icon is enough to look at; the words are still read out. */
+@media (max-width: 26rem) {
+  .link {
+    padding-inline: var(--space-3);
+  }
+
+  .account {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }

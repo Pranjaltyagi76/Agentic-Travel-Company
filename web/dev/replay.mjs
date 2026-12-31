@@ -1,0 +1,248 @@
+// Stands in for the FastAPI backend while working on the website: replays a
+// made-up trip, so it needs no keys, database or sign-in and spends no AI
+// quota. Everything is kept in memory.
+//
+//   npm run replay              then, in a second terminal: npm run dev
+//   npm run replay -- 3         three times faster
+//
+// Open http://localhost:8000 for a list of every state a plan can be in.
+
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+
+import { HALFWAY, mapOf, PLANNING, planAfter, PROBLEMS, QUERY, REVISION } from "./sample-trip.mjs";
+
+const PORT = 8000;
+const SITE = "http://localhost:3000";
+const SPEED = Number(process.argv[2]) || 1;
+const TICK_MS = 100;
+const NEVER = Infinity;
+
+const user = { name: "Asha Rao", email: "asha@example.com" };
+let signedIn = true;
+
+/** Events that have already happened, or are still to come from now on. */
+const past = (events) => events.map(({ event }) => ({ due: 0, event }));
+const stuck = (events) => events.map(({ event }) => ({ due: NEVER, event }));
+const live = (events) => {
+  const now = Date.now();
+  return events.map(({ at, event }) => ({ due: now + at / SPEED, event }));
+};
+
+/**
+ * `settled` is the status a run reaches after its last event. A run whose next
+ * event is never due stays frozen there, to look at that moment for longer.
+ */
+const makeRun = (run) => ({ query: QUERY, plan: {}, events: [], settled: "awaiting_review", error: "", changes: 0, ...run });
+
+const id = (digit) => String(digit).repeat(32);
+const runs = new Map([
+  [id(1), makeRun({ events: [...past(PLANNING.slice(0, HALFWAY)), ...stuck(PLANNING.slice(HALFWAY))] })],
+  [id(2), makeRun({ events: past(PLANNING) })],
+  [id(3), makeRun({
+    changes: 1,
+    events: [...past(PLANNING), ...past(REVISION.slice(0, 4)), ...stuck(REVISION.slice(4))],
+  })],
+  [id(4), makeRun({ events: past(PLANNING), settled: "approved" })],
+  [id(5), makeRun({
+    events: past(PLANNING.slice(0, HALFWAY)),
+    settled: "failed",
+    error: "The AI service has reached its usage limit. Please try again later.",
+  })],
+  [id(6), makeRun({ plan: PROBLEMS })],
+  [id(7), makeRun({ events: stuck(PLANNING) })],
+]);
+const trips = new Map([[id(4), { run: id(4), created_at: "2026-12-26T10:00:00" }]]);
+
+const STATES = [
+  ["/live", "Watch a new plan being made"],
+  [`${SITE}/plan/${id(7)}`, "Just started (frozen)"],
+  [`${SITE}/plan/${id(1)}`, "Halfway through planning (frozen)"],
+  [`${SITE}/plan/${id(2)}`, "Ready to review"],
+  [`${SITE}/plan/${id(3)}`, "Halfway through a change (frozen)"],
+  [`${SITE}/plan/${id(4)}`, "Approved"],
+  [`${SITE}/plan/${id(5)}`, "Planning stopped"],
+  [`${SITE}/plan/${id(6)}`, "Ready, but over budget and with gaps"],
+  [`${SITE}/plan/${id(0)}`, "Not found"],
+  [`${SITE}/trip/${id(4)}`, "A shared trip"],
+  [`${SITE}/`, "Home"],
+  [`${SITE}/account`, "Account"],
+];
+
+const happened = (run) => {
+  const next = run.events.findIndex(({ due }) => due > Date.now());
+  return next < 0 ? run.events : run.events.slice(0, next);
+};
+const statusOf = (run) => (happened(run).length === run.events.length ? run.settled : "running");
+const planOf = (run) => ({ ...planAfter(happened(run), run.plan), revision_count: run.changes });
+
+const describe = (runId, run) => ({
+  run_id: runId,
+  query: run.query,
+  status: statusOf(run),
+  error: statusOf(run) === "failed" ? run.error : "",
+  usage: { llm_calls: 8, input_tokens: 11840, output_tokens: 2470, total_tokens: 14310, estimated_cost_usd: 0.0061 },
+  revisions_left: 5 - run.changes,
+  saved_trip_id: [...trips].find(([, trip]) => trip.run === runId)?.[0] ?? null,
+  plan: planOf(run),
+});
+
+const limits = {
+  trips_left: 2,
+  changes_left: 9,
+  trips_per_day: 3,
+  changes_per_day: 10,
+  paused: false,
+  resets_at: new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString(),
+};
+
+function start(query) {
+  const runId = randomUUID().replaceAll("-", "");
+  runs.set(runId, makeRun({ query, events: live(PLANNING) }));
+  return runId;
+}
+
+function decide(run, { decision }) {
+  if (decision === "approve") {
+    run.settled = "approved";
+  } else {
+    run.changes += 1;
+    run.events.push(...live(REVISION));
+  }
+}
+
+function retry(run) {
+  const rest = PLANNING.slice(run.events.length);
+  run.settled = "awaiting_review";
+  run.events.push(...live(rest.map((step) => ({ ...step, at: step.at - rest[0].at }))));
+}
+
+async function bodyOf(request) {
+  let text = "";
+  for await (const chunk of request) text += chunk;
+  return text ? JSON.parse(text) : {};
+}
+
+function stream(request, response, run, after) {
+  response.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache, no-transform",
+  });
+  let sent = Math.max(after, Number(request.headers["last-event-id"]) || 0);
+  const send = () => {
+    const ready = happened(run);
+    for (; sent < ready.length; sent += 1) {
+      response.write(`id: ${sent + 1}\nevent: agent\ndata: ${JSON.stringify(ready[sent].event)}\n\n`);
+    }
+    if (statusOf(run) === "running") return;
+    clearInterval(timer);
+    response.end(`event: end\ndata: ${JSON.stringify({ status: statusOf(run) })}\n\n`);
+  };
+  const timer = setInterval(send, TICK_MS);
+  response.on("close", () => clearInterval(timer));
+  response.write(": hello\n\n");
+}
+
+async function handle(request, response) {
+  const url = new URL(request.url, `http://localhost:${PORT}`);
+  const reply = (status, body) => {
+    response.writeHead(status, { "Content-Type": "application/json" });
+    response.end(status === 204 ? undefined : JSON.stringify(body));
+  };
+  const redirect = (to) => {
+    response.writeHead(303, { Location: to });
+    response.end();
+  };
+  const route = `${request.method} ${url.pathname}`;
+
+  if (route === "GET /") {
+    const links = STATES.map(([href, label]) => `<li><a href="${href}">${label}</a></li>`).join("");
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    return response.end(
+      `<!doctype html><title>Sample trip</title><body style="font:18px/2 system-ui;margin:2rem">
+      <h1>Sample trip</h1><ul>${links}</ul>`,
+    );
+  }
+  if (route === "GET /live") return redirect(`${SITE}/plan/${start(QUERY)}`);
+
+  if (route === "GET /api/me") {
+    return reply(200, {
+      signin_available: true,
+      trips_per_day: 3,
+      user: signedIn ? user : null,
+      limits: signedIn ? limits : null,
+    });
+  }
+  if (route === "GET /api/auth/login") {
+    signedIn = true;
+    const next = url.searchParams.get("next") ?? "/";
+    return redirect(/^\/(?!\/)/.test(next) ? SITE + next : SITE);
+  }
+  if (route === "POST /api/auth/logout" || route === "DELETE /api/me") {
+    signedIn = false;
+    return reply(204);
+  }
+
+  const [, , kind, itemId, action] = url.pathname.split("/");
+  if (kind === "trips" && itemId) {
+    const trip = trips.get(itemId);
+    if (!trip) return reply(404, { detail: "Saved trip not found" });
+    if (request.method === "DELETE") {
+      trips.delete(itemId);
+      return reply(204);
+    }
+    const plan = planOf(runs.get(trip.run));
+    if (!action) return reply(200, { trip_id: itemId, plan });
+    if (action === "map") return reply(200, mapOf(plan));
+  }
+
+  if (!signedIn) return reply(401, { detail: "Sign in to continue" });
+
+  if (route === "GET /api/trips") {
+    return reply(200, [...trips].map(([trip_id, { run, created_at }]) => ({
+      trip_id,
+      destination: planOf(runs.get(run)).extracted_requirements?.destination ?? "Unknown",
+      created_at,
+    })));
+  }
+  if (route === "POST /api/trips") {
+    const { run_id } = await bodyOf(request);
+    if (!runs.has(run_id)) return reply(404, { detail: "Trip plan not found" });
+    trips.set(run_id, { run: run_id, created_at: new Date().toISOString() });
+    return reply(201, { trip_id: run_id });
+  }
+  if (route === "POST /api/runs") {
+    return reply(201, { run_id: start((await bodyOf(request)).query), status: "running" });
+  }
+
+  const run = kind === "runs" && runs.get(itemId);
+  if (!run) return reply(404, { detail: "Trip plan not found" });
+  switch (`${request.method} ${action ?? ""}`) {
+    case "GET ":
+      return reply(200, describe(itemId, run));
+    case "GET stream":
+      return stream(request, response, run, Number(url.searchParams.get("after")) || 0);
+    case "GET map":
+      return reply(200, mapOf(planOf(run)));
+    case "POST decision":
+      if (statusOf(run) !== "awaiting_review") return reply(409, { detail: "Already reviewed" });
+      decide(run, await bodyOf(request));
+      return reply(200, { run_id: itemId, status: statusOf(run) });
+    case "POST retry":
+      if (statusOf(run) !== "failed") return reply(409, { detail: "Only a failed run can be retried" });
+      retry(run);
+      return reply(200, { run_id: itemId, status: "running" });
+    default:
+      return reply(501, { detail: "The sample trip can’t do this" });
+  }
+}
+
+createServer((request, response) => {
+  handle(request, response).catch((error) => {
+    console.error(error);
+    if (!response.headersSent) response.writeHead(500);
+    response.end();
+  });
+}).listen(PORT, "127.0.0.1", () => {
+  console.log(`Replaying a sample trip. Every state: http://localhost:${PORT}`);
+});

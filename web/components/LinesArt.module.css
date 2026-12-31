@@ -1,0 +1,53 @@
+.art {
+  /* The bright line colours, in light mode too: the sign is always dark. */
+  --line-budget: #f2c14e;
+  --line-flight: #7fb2ff;
+  --line-hotel: #f093d3;
+  --line-visa: #ff9d66;
+  --line-weather: #5accdf;
+  --line-deals: #ff8fa3;
+  --line-itinerary: #bba3ff;
+
+  display: block;
+  fill: none;
+  stroke-width: 6;
+  stroke-linejoin: round;
+}
+
+.trunk {
+  stroke: var(--on-sign);
+}
+
+.line {
+  stroke: var(--agent);
+}
+
+.stop,
+.hub {
+  fill: var(--sign-deep);
+  stroke: var(--on-sign);
+  stroke-width: 4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .line {
+    stroke-dasharray: 1;
+    animation: draw 900ms var(--ease) calc(var(--order) * 60ms) backwards;
+  }
+
+  .stop {
+    animation: arrive var(--steady) var(--ease) calc(450ms + var(--order) * 60ms) backwards;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}

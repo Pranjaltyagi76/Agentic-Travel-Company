@@ -23,12 +23,10 @@
 }
 
 .plan {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
   min-width: 0;
-}
-
-.plan > :first-child {
-  border-top: 0;
-  padding-top: var(--space-2);
 }
 
 .ready {
@@ -37,10 +35,7 @@
 }
 
 .sticky {
-  padding: var(--space-5);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  composes: card from "./Card.module.css";
 }
 
 .panel {
@@ -57,8 +52,8 @@
 @media (min-width: 60rem) {
   .columns {
     display: grid;
-    grid-template-columns: 1fr 22rem;
-    gap: var(--space-7);
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: var(--space-5);
   }
 
   /* The review is beside the plan here, already in view. */

@@ -3,16 +3,44 @@
   outline: 2px solid var(--on-sign);
   outline-offset: -9px;
   border-radius: var(--radius-sign);
-  background: var(--sign);
+  background: linear-gradient(115deg, var(--sign) 45%, var(--sign-deep));
+  box-shadow: var(--shadow-sign);
   color: var(--on-sign);
   padding: clamp(1.75rem, 4vw, 3rem);
   --focus: var(--stone);
 }
 
+.content {
+  min-width: 0;
+}
+
 .title {
   font-size: var(--text-sign);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
   overflow-wrap: anywhere;
   hyphens: auto;
+}
+
+.art {
+  display: none;
+}
+
+/* Only where the words leave room for it. */
+@media (min-width: 64rem) {
+  .sign {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: center;
+    gap: var(--space-6);
+  }
+
+  .art {
+    display: block;
+    /* The line leaves through the edge of the sign, and the map uses the
+       space around the words rather than making the sign taller. */
+    margin-block: -1.75rem;
+    margin-right: calc(-1 * clamp(1.75rem, 4vw, 3rem) + 9px);
+  }
 }

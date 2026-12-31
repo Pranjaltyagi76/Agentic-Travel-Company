@@ -1,8 +1,11 @@
+import { ListChecks, Luggage } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
+import { AGENTS } from "@/lib/agents";
 import { count, money, sentence, siteOf, temperature } from "@/lib/format";
 import type { Budget, Day, Flight, Hotel, Offer, Plan } from "@/lib/types";
 
+import { LineIcon, type Look } from "./LineIcon";
 import styles from "./PlanParts.module.css";
 
 export type PartState = "waiting" | "updating" | "settled";
@@ -13,11 +16,13 @@ export type PartState = "waiting" | "updating" | "settled";
  */
 export function Part({
   title,
+  look,
   state,
   empty,
   children,
 }: {
   title: string;
+  look: Look;
   state: PartState;
   /** Said when the agents finished without finding anything. */
   empty: string;
@@ -26,10 +31,11 @@ export function Part({
   const id = title.toLowerCase().replaceAll(" ", "-");
   return (
     <section className={styles.part} aria-labelledby={id} aria-busy={state !== "settled"}>
-      <h2 id={id}>
-        {title}
+      <div className={styles.heading}>
+        <LineIcon look={look} />
+        <h2 id={id}>{title}</h2>
         {state === "updating" && <span className={styles.updating}>Updating…</span>}
-      </h2>
+      </div>
       {children ||
         (state === "settled" ? (
           <p className={styles.quiet}>{empty}</p>
@@ -49,7 +55,7 @@ function Estimated({ children }: { children: ReactNode }) {
 export function Costs({ budget, state }: { budget?: Budget; state: PartState }) {
   const total = budget?.estimated_trip_cost;
   if (!budget || !total) {
-    return <Part title="Cost" state={state} empty="We couldn’t estimate the cost of this trip." />;
+    return <Part title="Cost" look={AGENTS.budget_agent} state={state} empty="We couldn’t estimate the cost of this trip." />;
   }
   const limit = budget.user_budget ?? 0;
   const left = limit - total;
@@ -62,7 +68,7 @@ export function Costs({ budget, state }: { budget?: Budget; state: PartState }) 
   ] as const;
 
   return (
-    <Part title="Cost" state={state} empty="">
+    <Part title="Cost" look={AGENTS.budget_agent} state={state} empty="">
       <p className={styles.total}>
         <strong>{money(total)}</strong> estimated for the whole trip
       </p>
@@ -119,7 +125,12 @@ const TIMES = [
 
 export function Itinerary({ days, state }: { days?: Day[]; state: PartState }) {
   return (
-    <Part title="Day by day" state={state} empty="We couldn’t draft the days. Ask for changes to try again.">
+    <Part
+      title="Day by day"
+      look={AGENTS.itinerary_agent}
+      state={state}
+      empty="We couldn’t draft the days. Ask for changes to try again."
+    >
       {!!days?.length && (
         <ol className={styles.days}>
           {days.map((day, index) => (
@@ -154,7 +165,12 @@ export function Flights({ flights, verified, state }: {
   state: PartState;
 }) {
   return (
-    <Part title="Flights" state={state} empty="We didn’t find any flights. Try an airline or booking site.">
+    <Part
+      title="Flights"
+      look={AGENTS.flight_agent}
+      state={state}
+      empty="We didn’t find any flights. Try an airline or booking site."
+    >
       {!!flights?.length && (
         <>
           {!verified && (
@@ -188,7 +204,12 @@ export function Hotels({ hotels, verified, state }: {
   state: PartState;
 }) {
   return (
-    <Part title="Hotels" state={state} empty="We didn’t find any hotels. Try a booking site.">
+    <Part
+      title="Hotels"
+      look={AGENTS.hotel_agent}
+      state={state}
+      empty="We didn’t find any hotels. Try a booking site."
+    >
       {!!hotels?.length && (
         <>
           {!verified && (
@@ -221,7 +242,12 @@ export function Hotels({ hotels, verified, state }: {
 export function BeforeYouGo({ plan, state }: { plan: Plan; state: PartState }) {
   const { visa_report: visa, weather_report: weather } = plan;
   return (
-    <Part title="Before you go" state={state} empty="We couldn’t check visa rules or weather for this trip.">
+    <Part
+      title="Before you go"
+      look={{ icon: Luggage, line: "var(--line-visa)" }}
+      state={state}
+      empty="We couldn’t check visa rules or weather for this trip."
+    >
       {(visa || weather) && (
         <dl className={styles.facts}>
           {visa && (
@@ -274,7 +300,7 @@ export function Advice({ plan }: { plan: Plan }) {
   const { weaknesses = [], recommendations = [] } = plan.critic_report ?? {};
   if (!weaknesses.length && !recommendations.length) return null;
   return (
-    <Part title="Our reviewer’s notes" state="settled" empty="">
+    <Part title="Our reviewer’s notes" look={{ icon: ListChecks, line: "var(--line-trunk)" }} state="settled" empty="">
       {!!weaknesses.length && (
         <>
           <h3>Weak points</h3>
@@ -296,7 +322,7 @@ export function Offers({ offers }: { offers?: Offer[] }) {
   const found = (offers ?? []).filter((offer) => /^https?:\/\//.test(offer.url ?? ""));
   if (!found.length) return null;
   return (
-    <Part title="Offers we found" state="settled" empty="">
+    <Part title="Offers we found" look={AGENTS.deals_agent} state="settled" empty="">
       <Estimated>
         We found these on the web and couldn’t confirm them. Check each offer on
         the site before you rely on it.

@@ -1,5 +1,6 @@
 .next {
-  margin-top: var(--space-6);
+  composes: card from "../components/Card.module.css";
+  margin-top: var(--space-5);
 }
 
 .steps {

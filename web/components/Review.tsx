@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, PencilLine } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -148,10 +149,12 @@ export function Review({ run, title, onRefresh, onResume }: Props) {
                 }, () => {})
               }
             >
+              <Check size={20} strokeWidth={2.5} aria-hidden="true" />
               Approve plan
             </Button>
             {run.revisions_left > 0 && !busy && (
               <Button look="secondary" onClick={() => setChanging(true)}>
+                <PencilLine size={20} aria-hidden="true" />
                 Ask for changes
               </Button>
             )}

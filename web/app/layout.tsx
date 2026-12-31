@@ -18,8 +18,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f3f5f2" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1613" },
+    { media: "(prefers-color-scheme: light)", color: "#eef2ee" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c1310" },
   ],
 };
 
@@ -30,6 +30,12 @@ export default function Layout({ children }: { children: ReactNode }) {
         <AccountProvider>
           <header className={styles.header}>
             <Link href="/" className={styles.name}>
+              {/* The kilometre stone from icon.svg. */}
+              <svg className={styles.mark} viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M5 30V14a11 11 0 0 1 22 0v16z" fill="#fff" stroke="#14211b" strokeWidth="2" />
+                <path d="M6 14a10 10 0 0 1 20 0v2H6z" fill="#ffc20e" />
+                <path d="M11 23h10" stroke="#14211b" strokeWidth="3" />
+              </svg>
               AI Travel Company
             </Link>
             <AccountLink />

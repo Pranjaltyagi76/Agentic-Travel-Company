@@ -4,13 +4,6 @@
   justify-items: start;
 }
 
-.link {
-  display: inline-grid;
-  place-items: center;
-  text-decoration: none;
-  color: inherit;
-}
-
 .status {
   font-size: var(--text-small);
 }
