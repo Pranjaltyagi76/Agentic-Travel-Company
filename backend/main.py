@@ -8,7 +8,8 @@ the stream again.
 
 Planning needs a Google sign-in (see backend/accounts.py), and a plan is
 only ever shown to the person who asked for it. Saved trips are the way to
-share one: anyone with a trip's id can read it. Ids are full random uuid4
+share one: anyone with a trip's id can read it, and people its owner invites
+can join its group, to vote and share costs. Ids are full random uuid4
 hex, so don't log them.
 """
 
@@ -38,8 +39,10 @@ from backend.run_service import RunService, public_plan
 from backend.run_store import APPROVED, AWAITING_REVIEW, RUNNING
 from backend.trip_edits import (
     CantEdit, Choice, DayPlan, PackingList, choose, edit_day)
+from backend.trip_group import Expense, Joining, NewInvite, Vote
 from config.logging_config import get_logger
 from memory.company_memory import add_trip_memory, forget_user
+from memory.group_store import GroupFull
 from state.trip_details import TripDetails
 
 logger = get_logger(__name__)
@@ -296,6 +299,8 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             "saved_trip_id": trip_id,
             "bookings": trips.bookings(trip_id) if trip_id else {},
             "packing": trips.packing(trip_id) if trip_id else None,
+            "group": trips.groups.group(
+                trip_id, user.user_id) if trip_id else None,
             "plan": plan,
         }
 
@@ -432,7 +437,9 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
 
     @app.get("/api/trips")
     def list_trips(user: Me):
-        return trips.list_trips(user.user_id)
+        """Their own saved trips, then the ones they joined."""
+        return (trips.list_trips(user.user_id)
+                + trips.groups.trips_of(user.user_id))
 
     @app.get("/api/trips/{trip_id}")
     def get_trip(trip_id: Id,
@@ -440,7 +447,7 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         """Anyone with the link can view a saved trip.
 
         What was booked, and for how much, is only for its owner, and so is
-        the packing list.
+        the packing list. The group is only for the people in it.
         """
         plan = find_trip(trip_id)
         mine = user is not None and trips.owns(trip_id, user.user_id)
@@ -450,6 +457,7 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             "mine": mine,
             "bookings": trips.bookings(trip_id) if mine else {},
             "packing": trips.packing(trip_id) if mine else None,
+            "group": user and trips.groups.group(trip_id, user.user_id),
         }
 
     def own_trip(trip_id: Id, user: Me):
@@ -498,6 +506,87 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         """Replace the whole packing list."""
         trips.pack(trip_id, body.model_dump()["items"])
         return {"packing": trips.packing(trip_id)}
+
+    # ── Going together ────────────────────────────────────────────────────
+    # Each of these answers with the whole group as it now is.
+
+    def group_of(trip_id, user):
+        return {"group": trips.groups.group(trip_id, user.user_id)}
+
+    def in_group(trip_id: Id, user: Me):
+        member_id = trips.groups.member_id(trip_id, user.user_id)
+        if member_id is None:
+            raise HTTPException(404, "Saved trip not found")
+        return member_id
+
+    Member = Annotated[str, Depends(in_group)]
+
+    @app.post("/api/trips/{trip_id}/invite")
+    def invite(trip_id: OwnTrip, body: NewInvite, user: Me):
+        """Start the group, or replace its invite link with a new one."""
+        if trips.groups.member_id(trip_id, user.user_id) is None:
+            if not body.name:
+                raise HTTPException(422, "Say what the group should call you")
+            trips.groups.join(trip_id, user.user_id, body.name)
+        trips.groups.new_invite(trip_id)
+        return group_of(trip_id, user)
+
+    @app.post("/api/trips/{trip_id}/members")
+    def join(trip_id: Id, body: Joining, user: Me):
+        code = trips.groups.invite_code(trip_id)
+        if not code or not secrets.compare_digest(
+                body.code.encode(), code.encode()):
+            raise HTTPException(404, "This invite no longer works")
+        try:
+            trips.groups.join(trip_id, user.user_id, body.name)
+        except GroupFull:
+            raise HTTPException(409, "This group is full") from None
+        return group_of(trip_id, user)
+
+    @app.delete("/api/trips/{trip_id}/members/{member_id}")
+    def leave(trip_id: Id, member_id: Id, me: Member, user: Me):
+        """Leave the group; its owner can also take others out."""
+        owner = trips.owns(trip_id, user.user_id)
+        if owner == (member_id == me):
+            # Not someone else's to remove, or the owner leaving.
+            raise HTTPException(403, "You can't remove this person")
+        trips.groups.remove(trip_id, member_id)
+        if owner:
+            # Or they could walk back in with the link they used.
+            trips.groups.new_invite(trip_id)
+        return group_of(trip_id, user)
+
+    @app.put("/api/trips/{trip_id}/votes/{kind}")
+    def vote(trip_id: Id, kind: Kind, body: Vote, me: Member, user: Me):
+        """Vote for a flight or hotel. The owner still decides."""
+        plan = find_trip(trip_id)
+        if body.option is not None and (
+                plan.get(f"{kind}_source") == "Dummy"
+                or body.option >= len(plan.get(f"{kind}_options") or [])):
+            raise HTTPException(422, f"There is no such {kind} to vote for")
+        trips.groups.vote(trip_id, me, kind, body.option)
+        return group_of(trip_id, user)
+
+    @app.post("/api/trips/{trip_id}/expenses", status_code=201)
+    def add_expense(trip_id: Id, body: Expense, me: Member, user: Me):
+        """Note money someone paid. Nothing is charged or sent."""
+        known = {m["id"] for m in group_of(trip_id, user)["group"]["members"]}
+        if not {body.paid_by, *body.split_between} <= known:
+            raise HTTPException(422, "Someone here isn't in the group")
+        try:
+            trips.groups.add_expense(trip_id, me, **body.model_dump())
+        except GroupFull:
+            raise HTTPException(409, "This group has no room for more") from None
+        return group_of(trip_id, user)
+
+    @app.delete("/api/trips/{trip_id}/expenses/{expense_id}")
+    def delete_expense(trip_id: Id, expense_id: Id, me: Member, user: Me):
+        """For whoever added it, and the trip's owner."""
+        mine = trips.owns(trip_id, user.user_id)
+        if not trips.groups.delete_expense(
+                trip_id, expense_id, None if mine else me):
+            raise HTTPException(404, "You can't delete this cost")
+        return group_of(trip_id, user)
 
     @app.get("/api/trips/{trip_id}/calendar")
     def trip_calendar(trip_id: Id):

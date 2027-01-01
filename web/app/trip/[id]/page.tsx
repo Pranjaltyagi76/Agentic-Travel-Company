@@ -9,7 +9,8 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export default async function Page({ params }: PageProps<"/trip/[id]">) {
+export default async function Page({ params, searchParams }: PageProps<"/trip/[id]">) {
   const { id } = await params;
-  return <SharedTrip key={id} id={id} />;
+  const { join } = await searchParams;
+  return <SharedTrip key={id} id={id} invite={typeof join === "string" ? join : undefined} />;
 }

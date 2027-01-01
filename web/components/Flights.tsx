@@ -8,16 +8,19 @@ import type { Plan } from "@/lib/types";
 
 import { Choice } from "./Choice";
 import styles from "./Flights.module.css";
+import type { People } from "./PlanBody";
 import { Estimate, Origin, Part, type PartState } from "./PlanParts";
 import { SiteLink } from "./SiteLink";
 import { Bone } from "./Skeleton";
+import { Votes } from "./Votes";
 
 /** Flights in the shape of boarding passes: route on the ticket, fare on the stub. */
-export function Flights({ plan, state, choose }: {
+export function Flights({ plan, state, choose, people }: {
   plan: Plan;
   state: PartState;
   /** For the owner, until they book one: use this option in the total. */
   choose?: (option: number) => Promise<unknown>;
+  people?: People;
 }) {
   const { flight_options: flights, extracted_requirements: trip } = plan;
   const chosen = flightInTotal(plan);
@@ -58,6 +61,9 @@ export function Flights({ plan, state, choose }: {
                     </span>
                     <End {...flightEnd(flight.arrival, trip?.destination)} label="Arrives" />
                   </div>
+                  {people && settled && plan.flight_source !== "Dummy" && (
+                    <Votes people={people} kind="flight" option={index} about={flight.airline} />
+                  )}
                 </div>
                 <div className={styles.stub}>
                   {flight.estimated_price > 0 ? (

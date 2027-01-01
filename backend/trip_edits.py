@@ -22,9 +22,9 @@ def _one_line(value):
     return value
 
 
-_clean = BeforeValidator(_one_line)
-Words = Annotated[str, StringConstraints(max_length=300), _clean]
-Place = Annotated[str, StringConstraints(min_length=1, max_length=80), _clean]
+one_line = BeforeValidator(_one_line)
+Words = Annotated[str, StringConstraints(max_length=300), one_line]
+Place = Annotated[str, StringConstraints(min_length=1, max_length=80), one_line]
 
 
 class DayPlan(BaseModel):
@@ -51,7 +51,7 @@ class Choice(BaseModel):
 
 class PackingItem(BaseModel):
     name: Annotated[str, StringConstraints(
-        min_length=1, max_length=80), _clean]
+        min_length=1, max_length=80), one_line]
     packed: bool = False
 
 

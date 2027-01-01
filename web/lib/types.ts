@@ -129,7 +129,8 @@ export type MapData = {
   complete: boolean;
 };
 
-export type SavedTrip = { trip_id: string; destination: string; created_at: string };
+/** `joined` marks someone else's trip whose group they are in. */
+export type SavedTrip = { trip_id: string; destination: string; created_at: string; joined?: boolean };
 
 export type BookingKind = "flight" | "hotel";
 
@@ -139,6 +140,31 @@ export type Booking = { name: string; paid: number };
 export type Bookings = Partial<Record<BookingKind, Booking>>;
 
 export type PackingItem = { name: string; packed: boolean };
+
+/** Money `paid_by` paid for everyone in `split_between`, in whole rupees. A
+    "payment" is one member paying another back. */
+export type NewExpense = {
+  kind: "expense" | "payment";
+  title?: string;
+  amount: number;
+  paid_by: string;
+  split_between: string[];
+};
+
+export type Expense = NewExpense & { id: string; title: string; added_by: string };
+
+/** The people going on a trip, for those people only. */
+export type Group = {
+  /** Your own member id. */
+  me: string;
+  /** Whoever left is still listed if shared costs mention them. */
+  members: { id: string; name: string; owner: boolean; gone: boolean }[];
+  votes: { member: string; kind: BookingKind; option: number }[];
+  /** Oldest first. */
+  expenses: Expense[];
+  /** The code in the invite link, for the trip's owner. */
+  invite?: string | null;
+};
 
 export type Run = {
   run_id: string;
@@ -151,6 +177,7 @@ export type Run = {
   bookings?: Bookings;
   /** Nothing until the packing list is first changed. */
   packing?: PackingItem[] | null;
+  group?: Group | null;
   plan: Plan;
 };
 

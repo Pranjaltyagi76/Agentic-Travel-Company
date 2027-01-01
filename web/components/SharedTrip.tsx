@@ -5,9 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, getTrip } from "@/lib/api";
 import { tripFacts, tripTitle } from "@/lib/format";
-import type { Bookings, PackingItem, Plan } from "@/lib/types";
+import type { Bookings, Group, PackingItem, Plan } from "@/lib/types";
+import { useComingBack } from "@/lib/useComingBack";
 
 import { Button } from "./Button";
+import { JoinGroup } from "./Group";
 import { Notice } from "./Notice";
 import { PlanBody } from "./PlanBody";
 import styles from "./PlanScreen.module.css";
@@ -19,24 +21,27 @@ type Load =
   | { state: "loading" }
   | { state: "missing" }
   | { state: "unreachable" }
-  | { state: "ready"; plan: Plan; mine: boolean; bookings: Bookings; packing?: PackingItem[] | null };
+  | { state: "ready"; plan: Plan; mine: boolean; bookings: Bookings; packing?: PackingItem[] | null; group?: Group | null };
 
-/** A saved trip, read-only for everyone but its owner. */
-export function SharedTrip({ id }: { id: string }) {
+/** A saved trip. Only its owner can change it; its group can vote and share costs. */
+export function SharedTrip({ id, invite }: { id: string; invite?: string }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
 
   // Only sets state once the answer arrives, so it can run from an effect.
   const fetchTrip = useCallback(() => {
     getTrip(id).then(
-      ({ plan, mine = false, bookings = {}, packing }) => setLoad({ state: "ready", plan, mine, bookings, packing }),
+      ({ plan, mine = false, bookings = {}, packing, group }) => setLoad({ state: "ready", plan, mine, bookings, packing, group }),
       (problem) =>
-        setLoad({
-          state: problem instanceof ApiError && problem.status < 500 ? "missing" : "unreachable",
+        setLoad((now) => {
+          const missing = problem instanceof ApiError && problem.status < 500;
+          // Looking again failed: what is shown still stands.
+          return now.state === "ready" && !missing ? now : { state: missing ? "missing" : "unreachable" };
         }),
     );
   }, [id]);
 
   useEffect(fetchTrip, [fetchTrip]);
+  useComingBack(load.state === "ready" && !!load.group, fetchTrip);
 
   const tryAgain = () => {
     setLoad({ state: "loading" });
@@ -69,6 +74,9 @@ export function SharedTrip({ id }: { id: string }) {
   }
 
   const facts = tripFacts(trip);
+  const joined = !!load.group && !load.mine;
+  const change = (changed: Partial<typeof load>) =>
+    setLoad((now) => (now.state === "ready" ? { ...now, ...changed } : now));
   return (
     <>
       <Sign title={title}>
@@ -80,6 +88,13 @@ export function SharedTrip({ id }: { id: string }) {
           </ul>
         )}
       </Sign>
+      {invite && !load.mine && !load.group && (
+        <JoinGroup tripId={id} code={invite} onJoin={(changed) => {
+          change(changed);
+          // Used, so keep it out of bookmarks and screenshots.
+          window.history.replaceState(null, "", `/trip/${id}`);
+        }} />
+      )}
       <div className={styles.columns}>
         <PlanBody
           key="plan"
@@ -89,15 +104,22 @@ export function SharedTrip({ id }: { id: string }) {
             bookings: load.bookings,
             packing: load.packing,
             tripId: async () => id,
-            onChange: (changed) => setLoad((now) => (now.state === "ready" ? { ...now, ...changed } : now)),
+            onChange: change,
+          } : undefined}
+          people={load.mine || load.group ? {
+            group: load.group,
+            tripId: async () => id,
+            onChange: change,
           } : undefined}
         />
         <aside key="aside">
           <section className={`${styles.sticky} ${styles.panel}`} aria-labelledby="shared">
-            <h2 id="shared">{load.mine ? "Your saved trip" : "A shared plan"}</h2>
+            <h2 id="shared">{load.mine ? "Your saved trip" : joined ? "Your group’s trip" : "A shared plan"}</h2>
             <p>
               {load.mine
-                ? "People you share the link with see the plan and your changes to it, but not your bookings or packing list."
+                ? "People you share the link with see the plan and your changes to it, but not your bookings, packing list or group."
+                : joined
+                ? "Whoever made this plan can change it. You can vote on flights and hotels and share costs with the group."
                 : "Someone saved this trip plan and shared it with you. Prices are estimates, so check them before you book."}
             </p>
             <TripActions tripId={id} title={title} plan={load.plan} />

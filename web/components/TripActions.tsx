@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { calendarUrl, pdfUrl, saveTrip } from "@/lib/api";
+import { shareLink } from "@/lib/share";
 import type { Plan } from "@/lib/types";
 
 import { Button } from "./Button";
@@ -59,20 +60,9 @@ export function TripActions({ runId, savedTripId, tripId: givenTrip, title, plan
   const share = () =>
     run("share", async () => {
       const url = `${location.origin}/trip/${await ensureSaved()}`;
-      if (navigator.share) {
-        try {
-          await navigator.share({ title, url });
-          return;
-        } catch (problem) {
-          if ((problem as Error).name === "AbortError") return;
-        }
-      }
-      try {
-        await navigator.clipboard.writeText(url);
-        setStatus("Link copied. People with it can see this plan but can’t change it.");
-      } catch {
-        setLink(url); // Let them copy it themselves.
-      }
+      const how = await shareLink(title, url);
+      if (how === "copied") setStatus("Link copied. People with it can see this plan but can’t change it.");
+      if (how === "blocked") setLink(url);
     });
 
   const source = tripId ? (`/trips/${tripId}` as const) : (`/runs/${runId}` as const);

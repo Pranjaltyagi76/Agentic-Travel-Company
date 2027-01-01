@@ -136,6 +136,8 @@ export function useRun(id: string) {
     },
     /** Fetch the latest state, for example after another tab changed it. */
     refresh: load,
+    /** The same, but if it fails what is shown still stands. */
+    look: () => getRun(id).then((run) => dispatch({ type: "loaded", run }), () => {}),
     /** The agents are working again, on changes or after a failure. */
     resume: (revising: boolean) => dispatch({ type: "resumed", revising }),
   };

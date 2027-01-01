@@ -64,11 +64,51 @@ const runs = new Map([
   [id(7), makeRun({ events: stuck(PLANNING) })],
   [id(8), makeRun({ changes: 1, events: [...past(PLANNING), ...past(revision("Make it 4 days"), 90_000)] })],
 ]);
-const trips = new Map([[id(4), { run: id(4), created_at: "2026-12-26T10:00:00" }]]);
+const trips = new Map([
+  [id(4), { run: id(4), created_at: "2026-12-26T10:00:00" }],
+  // Someone else's, to be invited to.
+  [id(9), { run: id(4), created_at: "2026-12-27T10:00:00", theirs: true }],
+]);
 /** What was booked and packed, and plans changed by hand, by trip. */
 const bookings = new Map();
 const packing = new Map();
 const edited = new Map();
+/** The people on a trip. Whoever is signed in is member 1. */
+const member = (digit, name, owner = false) => ({ id: id(digit), name, owner, gone: false });
+const friends = () => ({
+  members: [member(2, "Ravi"), member(3, "Meera")],
+  votes: [{ member: id(2), kind: "flight", option: 1 }, { member: id(3), kind: "flight", option: 1 }, { member: id(3), kind: "hotel", option: 0 }],
+  expenses: [
+    { id: id(1), kind: "expense", title: "Airport taxi", amount: 1900, paid_by: id(2), split_between: [id(2), id(3)], added_by: id(2) },
+  ],
+});
+const groups = new Map([[id(9), { ...friends(), members: [member(2, "Ravi", true), member(3, "Meera")] }]]);
+const groupOf = (tripId) => {
+  const group = groups.get(tripId);
+  return signedIn && group?.members.some((m) => m.id === id(1)) ? { me: id(1), ...group } : null;
+};
+
+/** As in backend/main.py, without its checks. */
+function changeGroup(tripId, method, action, item, body) {
+  const group = groups.get(tripId) ?? friends();
+  groups.set(tripId, group);
+  if (action === "invite") {
+    if (!group.invite) group.members.unshift(member(1, body.name, true));
+    group.invite = randomUUID();
+  } else if (action === "members" && method === "POST") {
+    group.members.push(member(1, body.name));
+  } else if (action === "members") {
+    group.members = group.members.filter((m) => m.id !== item);
+    group.votes = group.votes.filter((v) => v.member !== item);
+  } else if (action === "votes") {
+    group.votes = group.votes.filter((v) => v.member !== id(1) || v.kind !== item);
+    if (body.option !== null) group.votes.push({ member: id(1), kind: item, option: body.option });
+  } else if (method === "POST") {
+    group.expenses.push({ title: "", ...body, id: randomUUID().replaceAll("-", ""), added_by: id(1) });
+  } else {
+    group.expenses = group.expenses.filter((e) => e.id !== item);
+  }
+}
 
 const STATES = [
   ["/live", "Watch a new plan being made"],
@@ -82,6 +122,7 @@ const STATES = [
   [`${SITE}/plan/${id(6)}`, "Ready, but over budget and with gaps"],
   [`${SITE}/plan/${id(0)}`, "Not found"],
   [`${SITE}/trip/${id(4)}`, "A saved trip (sign out to see it as a shared one)"],
+  [`${SITE}/trip/${id(9)}?join=sample`, "An invite to someone else’s trip"],
   [`${SITE}/`, "Home"],
   [`${SITE}/account`, "Account"],
 ];
@@ -111,6 +152,7 @@ const describe = (runId, run) => ({
   saved_trip_id: tripOf(runId),
   bookings: bookings.get(tripOf(runId)) ?? {},
   packing: packing.get(tripOf(runId)) ?? null,
+  group: groupOf(tripOf(runId)),
   plan: edited.get(tripOf(runId)) ?? planOf(run),
 });
 
@@ -236,11 +278,15 @@ async function handle(request, response) {
     }
     const plan = edited.get(itemId) ?? planOf(runs.get(trip.run));
     if (!action) {
-      return reply(200, { trip_id: itemId, plan, mine: signedIn, bookings: (signedIn && bookings.get(itemId)) || {},
+      return reply(200, { trip_id: itemId, plan, mine: signedIn && !trip.theirs, group: groupOf(itemId), bookings: (signedIn && bookings.get(itemId)) || {},
         packing: (signedIn && packing.get(itemId)) || null });
     }
     if (action === "map") return reply(200, mapOf(plan));
     if (!signedIn) return reply(401, { detail: "Sign in to continue" });
+    if (["invite", "members", "votes", "expenses"].includes(action)) {
+      changeGroup(itemId, request.method, action, item, await bodyOf(request));
+      return reply(200, { group: groupOf(itemId) });
+    }
     if (action === "packing") {
       packing.set(itemId, (await bodyOf(request)).items);
       return reply(200, { packing: packing.get(itemId) });
@@ -265,7 +311,8 @@ async function handle(request, response) {
   if (!signedIn) return reply(401, { detail: "Sign in to continue" });
 
   if (route === "GET /api/trips") {
-    return reply(200, [...trips].map(([trip_id, { run, created_at }]) => ({
+    return reply(200, [...trips].filter(([trip_id, { theirs }]) => !theirs || groupOf(trip_id)).map(([trip_id, { run, created_at, theirs }]) => ({
+      joined: theirs,
       trip_id,
       destination: planOf(runs.get(run)).extracted_requirements?.destination ?? "Unknown",
       created_at,

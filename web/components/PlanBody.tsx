@@ -1,9 +1,11 @@
 import { chooseOption, editDay, savePacking, type PlanSource } from "@/lib/api";
 import { withBookings } from "@/lib/costs";
-import type { BookingKind, Bookings as Booked, PackingItem, Plan } from "@/lib/types";
+import { tripTitle } from "@/lib/format";
+import type { BookingKind, Bookings as Booked, Group, PackingItem, Plan } from "@/lib/types";
 
 import { Bookings } from "./Bookings";
 import { Costs } from "./Costs";
+import { GroupMembers } from "./Group";
 import { Flights } from "./Flights";
 import { Hotels } from "./Hotels";
 import { Itinerary } from "./Itinerary";
@@ -16,6 +18,7 @@ import {
 } from "./PlanParts";
 import parts from "./PlanParts.module.css";
 import styles from "./PlanScreen.module.css";
+import { SharedCosts } from "./SharedCosts";
 import { TripMap } from "./TripMap";
 
 /** What the owner of an approved plan can do with it. */
@@ -27,6 +30,13 @@ export type Owner = {
   onChange: (changed: { plan?: Plan; bookings?: Booked; packing?: PackingItem[] }) => unknown;
 };
 
+/** The group going on the trip, for its members. An owner may not have one yet. */
+export type People = {
+  group?: Group | null;
+  tripId: () => Promise<string>;
+  onChange: (changed: { group: Group | null }) => unknown;
+};
+
 /** Every part of a plan, in reading order. */
 export function PlanBody({
   plan: estimated,
@@ -34,6 +44,7 @@ export function PlanBody({
   running = false,
   mapSource,
   owner,
+  people,
 }: {
   plan: Plan;
   stateOf?: (...agents: string[]) => PartState;
@@ -41,6 +52,7 @@ export function PlanBody({
   /** Where to ask for the map; leave out while the plan may still change. */
   mapSource?: PlanSource;
   owner?: Owner;
+  people?: People;
 }) {
   const plan = { ...estimated, budget_report: withBookings(estimated.budget_report, owner?.bookings) };
   // What is booked already counts at the price that was paid.
@@ -55,6 +67,8 @@ export function PlanBody({
         <Bookings plan={estimated} bookings={owner.bookings} tripId={owner.tripId}
           onChange={(bookings) => owner.onChange({ bookings })} />
       )}
+      {people && <GroupMembers people={people} title={tripTitle(plan.extracted_requirements)} />}
+      {people?.group && <SharedCosts people={people} group={people.group} />}
       <Itinerary
         days={plan.itinerary}
         state={stateOf("itinerary_agent")}
@@ -65,8 +79,8 @@ export function PlanBody({
         // Look again whenever the places change.
         <TripMap key={JSON.stringify(plan.itinerary.map((day) => day.places))} source={mapSource} />
       )}
-      <Flights plan={plan} state={stateOf("flight_agent")} choose={choose("flight")} />
-      <Hotels plan={plan} state={stateOf("hotel_agent")} choose={choose("hotel")} />
+      <Flights plan={plan} state={stateOf("flight_agent")} choose={choose("flight")} people={people} />
+      <Hotels plan={plan} state={stateOf("hotel_agent")} choose={choose("hotel")} people={people} />
       <BeforeYouGo plan={plan} state={stateOf("visa_agent", "weather_agent")} />
       {owner && (
         <Packing plan={plan} saved={owner.packing}

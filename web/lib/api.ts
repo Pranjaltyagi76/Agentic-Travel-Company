@@ -1,4 +1,4 @@
-import type { AgentEvent, Booking, BookingKind, Bookings, Day, Limit, MapData, Me, PackingItem, Plan, Run, RunStatus, SavedTrip } from "./types";
+import type { AgentEvent, Booking, BookingKind, Bookings, Day, Group, Limit, MapData, Me, NewExpense, PackingItem, Plan, Run, RunStatus, SavedTrip } from "./types";
 
 /**
  * The server answered, but refused. `status` is the HTTP status code; a 429
@@ -102,7 +102,14 @@ export const listTrips = () => request<SavedTrip[]>("/trips");
 export const deleteTrip = (id: string) => request<void>(`/trips/${id}`, { method: "DELETE" });
 
 export const getTrip = (id: string) =>
-  request<{ trip_id: string; plan: Plan; mine?: boolean; bookings?: Bookings; packing?: PackingItem[] | null }>(`/trips/${id}`);
+  request<{
+    trip_id: string;
+    plan: Plan;
+    mine?: boolean;
+    bookings?: Bookings;
+    packing?: PackingItem[] | null;
+    group?: Group | null;
+  }>(`/trips/${id}`);
 
 export const book = (tripId: string, kind: BookingKind, booking: Booking) =>
   request<Bookings>(`/trips/${tripId}/bookings/${kind}`, { method: "PUT", body: booking });
@@ -121,3 +128,26 @@ export const chooseOption = (tripId: string, kind: BookingKind, option: number) 
 
 export const savePacking = (tripId: string, items: PackingItem[]) =>
   request<{ packing: PackingItem[] }>(`/trips/${tripId}/packing`, { method: "PUT", body: { items } });
+
+// Going together. Each answers with the whole group as it now is.
+
+type GroupAnswer = { group: Group | null };
+
+/** Starts the group, or replaces its invite link. */
+export const makeInvite = (tripId: string, name?: string) =>
+  request<GroupAnswer>(`/trips/${tripId}/invite`, { body: { name } });
+
+export const joinTrip = (tripId: string, code: string, name: string) =>
+  request<GroupAnswer>(`/trips/${tripId}/members`, { body: { code, name } });
+
+export const removeMember = (tripId: string, memberId: string) =>
+  request<GroupAnswer>(`/trips/${tripId}/members/${memberId}`, { method: "DELETE" });
+
+export const vote = (tripId: string, kind: BookingKind, option: number | null) =>
+  request<GroupAnswer>(`/trips/${tripId}/votes/${kind}`, { method: "PUT", body: { option } });
+
+export const addExpense = (tripId: string, expense: NewExpense) =>
+  request<GroupAnswer>(`/trips/${tripId}/expenses`, { body: expense });
+
+export const deleteExpense = (tripId: string, expenseId: string) =>
+  request<GroupAnswer>(`/trips/${tripId}/expenses/${expenseId}`, { method: "DELETE" });

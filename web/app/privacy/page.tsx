@@ -25,6 +25,7 @@ export default function Privacy() {
         <li>Trips you save, and whether you approved past plans, so later plans can suit you better.</li>
         <li>What you note as booked: the airline or hotel and what you paid. Only you can see it.</li>
         <li>Changes you make to a saved trip, and your packing list. Only you can see the packing list.</li>
+        <li>If you go on a trip with a group: the name you choose for it, your votes, and the costs you share. Only the people in the group can see them.</li>
         <li>How many trips and changes you’ve used today, for the daily limits.</li>
       </ul>
 
@@ -53,6 +54,11 @@ export default function Privacy() {
         plan and your changes to it. They can’t see your name, your email, what
         you’ve booked, your packing list or your other trips.
       </p>
+      <p>
+        An invite link is different: whoever opens it can sign in and join the
+        trip’s group. People in a group see each other’s chosen names, votes and
+        shared costs, but not email addresses.
+      </p>
 
       <h2>How long we keep it</h2>
       <p>
@@ -64,7 +70,9 @@ export default function Privacy() {
       <p>
         On <Link href="/account">your account</Link> page you can delete your
         account at any time. That deletes your plans, saved trips and the
-        history we keep for you, and shared links stop working.
+        history we keep for you, and shared links stop working. In other people’s
+        groups, costs you were part of stay so they can settle up, without your
+        name.
       </p>
 
       <h2>Questions</h2>

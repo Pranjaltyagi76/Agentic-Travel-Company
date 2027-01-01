@@ -12,6 +12,7 @@ from datetime import datetime
 
 from config.database import add_column, open_database
 from config.paths import TRIPS_DB
+from memory.group_store import GroupStore
 
 
 class TripStore:
@@ -43,6 +44,8 @@ class TripStore:
             "CREATE TABLE IF NOT EXISTS trip_packing ("
             "trip_id TEXT PRIMARY KEY, items_json TEXT)"
         ))
+        # Whoever is going along. Deleting a trip deletes its group.
+        self.groups = GroupStore(db)
 
     def save_trip(self, user_id, plan, run_id=""):
         """Persist a plan under user_id; return its share id.
@@ -138,6 +141,9 @@ class TripStore:
         return None
 
     def delete_all(self, user_id):
+        for trip in self.list_trips(user_id):
+            self.groups.delete_group(trip["trip_id"])
+        self.groups.forget_user(user_id)
         self._db.execute(
             "DELETE FROM trip_packing WHERE trip_id IN "
             "(SELECT trip_id FROM saved_trips WHERE user_id = ?)", (user_id,))
@@ -186,6 +192,7 @@ class TripStore:
                 "DELETE FROM trip_bookings WHERE trip_id = ?", (trip_id,))
             self._db.execute(
                 "DELETE FROM trip_packing WHERE trip_id = ?", (trip_id,))
+            self.groups.delete_group(trip_id)
         return deleted
 
 

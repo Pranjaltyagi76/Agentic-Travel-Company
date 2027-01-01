@@ -10,15 +10,18 @@ import type { Plan } from "@/lib/types";
 import { Choice } from "./Choice";
 import { ChooseDates } from "./Flights";
 import styles from "./Hotels.module.css";
+import type { People } from "./PlanBody";
 import { Estimate, Origin, Part, type PartState } from "./PlanParts";
 import { SiteLink } from "./SiteLink";
 import { Bone } from "./Skeleton";
+import { Votes } from "./Votes";
 
-export function Hotels({ plan, state, choose }: {
+export function Hotels({ plan, state, choose, people }: {
   plan: Plan;
   state: PartState;
   /** For the owner, until they book one: use this option in the total. */
   choose?: (option: number) => Promise<unknown>;
+  people?: People;
 }) {
   const { hotel_options: hotels, extracted_requirements: trip } = plan;
   const { nights, rooms } = party(trip);
@@ -65,6 +68,9 @@ export function Hotels({ plan, state, choose }: {
                       </p>
                     )}
                     {hotel.rating > 0 ? <Rating of={hotel.rating} estimated={hotel.rating_estimated} /> : <p className={styles.small}>No rating found</p>}
+                    {people && settled && plan.hotel_source !== "Dummy" && (
+                      <Votes people={people} kind="hotel" option={index} about={hotel.hotel_name} />
+                    )}
                   </div>
                   <div className={styles.price}>
                     {hotel.price_per_night > 0 ? (

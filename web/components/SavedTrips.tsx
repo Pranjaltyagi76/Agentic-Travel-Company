@@ -68,11 +68,11 @@ export function SavedTrips() {
           <li key={trip.trip_id}>
             <div>
               <Link href={`/trip/${trip.trip_id}`}>{trip.destination}</Link>
-              <span className={styles.quiet}>{saved(trip)}</span>
+              <span className={styles.quiet}>{trip.joined ? "You joined this trip’s group" : saved(trip)}</span>
             </div>
-            {confirming === trip.trip_id ? (
+            {trip.joined ? null : confirming === trip.trip_id ? (
               <div className={styles.confirm} role="group" aria-label={`Delete ${trip.destination}?`}>
-                <span>Delete it? Shared links will stop working.</span>
+                <span>Delete it? Shared links will stop working, and its group and shared costs go too.</span>
                 <Button look="secondary" busy={busy && "Deleting…"} onClick={() => remove(trip)}>
                   Delete
                 </Button>
@@ -98,7 +98,7 @@ export function SavedTrips() {
         </p>
       )}
       <p className={styles.quiet}>
-        Anyone with a trip’s link can see it. Only you can delete it.
+        Anyone with a trip’s link can see it. Only whoever saved it can delete it.
       </p>
     </section>
   );

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMe } from "@/lib/account";
 import { ApiError, loginUrl, retry, saveTrip } from "@/lib/api";
 import { limitMessage, tripFacts, tripTitle } from "@/lib/format";
+import { useComingBack } from "@/lib/useComingBack";
 import { useRun } from "@/lib/useRun";
 
 import { AgentMap } from "./AgentMap";
@@ -19,7 +20,7 @@ import { Sign } from "./Sign";
 import { PlanSkeleton } from "./Skeleton";
 
 export function PlanScreen({ id }: { id: string }) {
-  const { load, run, agents, log, reconnecting, reload, refresh, resume } = useRun(id);
+  const { load, run, agents, log, reconnecting, reload, refresh, look, resume } = useRun(id);
   const wasRunning = useRef(false);
   const [announcement, setAnnouncement] = useState("");
   // Set once the user sends the agents back to work from this page.
@@ -41,6 +42,8 @@ export function PlanScreen({ id }: { id: string }) {
   useEffect(() => {
     document.title = `${title} | AI Travel Company`;
   }, [title]);
+
+  useComingBack(run?.status === "approved" && !!run.group, look);
 
   if (load === "signed_out") {
     return (
@@ -144,6 +147,11 @@ export function PlanScreen({ id }: { id: string }) {
         tripId: async () => run.saved_trip_id ?? (await saveTrip(id)).trip_id,
         // The packing list keeps itself up to date once the trip is saved.
         onChange: ({ packing }) => (packing && run.saved_trip_id ? undefined : refresh()),
+      } : undefined}
+      people={status === "approved" ? {
+        group: run.group,
+        tripId: async () => run.saved_trip_id ?? (await saveTrip(id)).trip_id,
+        onChange: refresh,
       } : undefined}
     />
   );
