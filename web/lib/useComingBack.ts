@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
-/** Run `look` when the person returns to this tab, as others may have changed things. */
+/** Run `look` when the person returns to this tab, or gets back online, as
+    things may have changed since. */
 export function useComingBack(active: boolean, look: () => unknown) {
   const latest = useRef(look);
   useEffect(() => {
@@ -12,6 +13,10 @@ export function useComingBack(active: boolean, look: () => unknown) {
       if (document.visibilityState === "visible") latest.current();
     };
     document.addEventListener("visibilitychange", check);
-    return () => document.removeEventListener("visibilitychange", check);
+    window.addEventListener("online", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("online", check);
+    };
   }, [active]);
 }

@@ -1,4 +1,5 @@
-import type { AgentEvent, Booking, BookingKind, Bookings, Day, Group, Limit, MapData, Me, NewExpense, PackingItem, Plan, Run, RunStatus, SavedTrip } from "./types";
+import { changes, forgetPlan, savedCopy } from "./offline";
+import type { AgentEvent, Booking, BookingKind, Bookings, Day, Group, Limit, MapData, Me, NewExpense, PackingItem, Photo, Plan, Run, RunStatus, SavedTrip } from "./types";
 
 /**
  * The server answered, but refused. `status` is the HTTP status code; a 429
@@ -28,13 +29,17 @@ async function request<T>(path: string, options: Options = {}): Promise<T> {
   const response = await fetch(`/api${path}`, {
     cache: "no-store",
     method,
-    headers: body !== undefined ? { "Content-Type": "application/json" } : {},
-    ...(body !== undefined && { body: JSON.stringify(body) }),
+    headers: body instanceof Blob ? { "Content-Type": body.type }
+      : body !== undefined ? { "Content-Type": "application/json" } : {},
+    ...(body !== undefined && { body: body instanceof Blob ? body : JSON.stringify(body) }),
   });
+  // Only copies kept by public/sw.js say when they were saved.
+  savedCopy.set(response.headers.get("X-Saved-At") ?? undefined);
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}));
     throw new ApiError(response.status, problem.limit, problem.resets_at);
   }
+  if (method !== "GET") changes.set(changes.get() + 1);
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
@@ -99,7 +104,10 @@ export const saveTrip = (runId: string) =>
 
 export const listTrips = () => request<SavedTrip[]>("/trips");
 
-export const deleteTrip = (id: string) => request<void>(`/trips/${id}`, { method: "DELETE" });
+export const deleteTrip = async (id: string) => {
+  await request<void>(`/trips/${id}`, { method: "DELETE" });
+  void forgetPlan(`/trip/${id}`);
+};
 
 export const getTrip = (id: string) =>
   request<{
@@ -109,6 +117,8 @@ export const getTrip = (id: string) =>
     bookings?: Bookings;
     packing?: PackingItem[] | null;
     group?: Group | null;
+    photos?: Photo[] | null;
+    reminders?: boolean;
   }>(`/trips/${id}`);
 
 export const book = (tripId: string, kind: BookingKind, booking: Booking) =>
@@ -151,3 +161,24 @@ export const addExpense = (tripId: string, expense: NewExpense) =>
 
 export const deleteExpense = (tripId: string, expenseId: string) =>
   request<GroupAnswer>(`/trips/${tripId}/expenses/${expenseId}`, { method: "DELETE" });
+
+// On the trip.
+
+type PhotosAnswer = { photos: Photo[] };
+
+export const photoUrl = (tripId: string, photoId: string) => `/api/trips/${tripId}/photos/${photoId}`;
+
+export const addPhoto = (tripId: string, photo: Blob) =>
+  request<PhotosAnswer>(`/trips/${tripId}/photos`, { body: photo });
+
+export const deletePhoto = (tripId: string, photoId: string) =>
+  request<PhotosAnswer>(`/trips/${tripId}/photos/${photoId}`, { method: "DELETE" });
+
+export const getPushKey = () => request<{ key: string }>("/push-key");
+
+/** `subscription` is this browser's address for notifications. */
+export const remind = (tripId: string, subscription: PushSubscriptionJSON) =>
+  request<{ reminders: boolean }>(`/trips/${tripId}/reminders`, { method: "PUT", body: subscription });
+
+export const stopReminding = (tripId: string) =>
+  request<{ reminders: boolean }>(`/trips/${tripId}/reminders`, { method: "DELETE" });

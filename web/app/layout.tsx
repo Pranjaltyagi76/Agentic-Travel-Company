@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { AccountLink } from "@/components/AccountLink";
+import { OfflineBar } from "@/components/OfflineBar";
 import { AccountProvider } from "@/lib/account";
 
 import styles from "./layout.module.css";
@@ -14,6 +15,8 @@ export const metadata: Metadata = {
   title: "AI Travel Company",
   description:
     "Describe a trip and get a costed day-by-day plan to approve or change.",
+  appleWebApp: { title: "AI Travel" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
@@ -40,6 +43,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </Link>
             <AccountLink />
           </header>
+          <OfflineBar />
           <main className={styles.main}>{children}</main>
           <footer className={styles.footer}>
             <Link href="/privacy">Privacy</Link>

@@ -19,7 +19,11 @@ const config: NextConfig = {
   experimental: { agentUpgrade: false },
   rewrites: async () =>
     process.env.VERCEL ? [] : [{ source: "/api/:path*", destination: `${backend}/api/:path*` }],
-  headers: async () => [{ source: "/:path*", headers: security }],
+  headers: async () => [
+    { source: "/:path*", headers: security },
+    // So fixes to the offline copy reach people at their next visit.
+    { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+  ],
 };
 
 export default config;

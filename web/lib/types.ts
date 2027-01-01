@@ -166,6 +166,9 @@ export type Group = {
   invite?: string | null;
 };
 
+/** `by` is the name the group knows them by; empty without a group. */
+export type Photo = { id: string; mine: boolean; by: string };
+
 export type Run = {
   run_id: string;
   query: string;
@@ -178,6 +181,9 @@ export type Run = {
   /** Nothing until the packing list is first changed. */
   packing?: PackingItem[] | null;
   group?: Group | null;
+  photos?: Photo[] | null;
+  /** Whether you asked for reminders about the trip. */
+  reminders?: boolean;
   plan: Plan;
 };
 

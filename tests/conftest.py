@@ -109,9 +109,10 @@ def site(db, stub_agents, monkeypatch):
         checkpointer=MemorySaver(), interrupt_before=["human_agent"])
     accounts = AccountStore(db)
     limits = Limits(db, trips=50, changes=50, daily_calls=10_000)
+    trips = TripStore(db)
     service = RunService(db, travel_graph)
     app = main.create_app(
-        service, TripStore(db), db, GOOGLE, accounts, limits)
+        service, trips, db, GOOGLE, accounts, limits)
 
     def browser(google_id=None):
         client = TestClient(app)
@@ -122,7 +123,7 @@ def site(db, stub_agents, monkeypatch):
         return client
 
     return SimpleNamespace(app=app, accounts=accounts, limits=limits,
-                           service=service, browser=browser)
+                           service=service, trips=trips, browser=browser)
 
 
 @pytest.fixture

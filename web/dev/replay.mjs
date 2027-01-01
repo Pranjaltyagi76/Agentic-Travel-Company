@@ -73,6 +73,13 @@ const trips = new Map([
 const bookings = new Map();
 const packing = new Map();
 const edited = new Map();
+/** Photos, as { id, mine, by, data }, and trips to be reminded about. */
+const photos = new Map();
+const reminded = new Set();
+const onTrip = (tripId, going) => ({
+  photos: going ? (photos.get(tripId) ?? []).map(({ data: _, ...photo }) => photo) : null,
+  reminders: going && reminded.has(tripId),
+});
 /** The people on a trip. Whoever is signed in is member 1. */
 const member = (digit, name, owner = false) => ({ id: id(digit), name, owner, gone: false });
 const friends = () => ({
@@ -153,6 +160,7 @@ const describe = (runId, run) => ({
   bookings: bookings.get(tripOf(runId)) ?? {},
   packing: packing.get(tripOf(runId)) ?? null,
   group: groupOf(tripOf(runId)),
+  ...onTrip(tripOf(runId), true),
   plan: edited.get(tripOf(runId)) ?? planOf(run),
 });
 
@@ -278,7 +286,8 @@ async function handle(request, response) {
     }
     const plan = edited.get(itemId) ?? planOf(runs.get(trip.run));
     if (!action) {
-      return reply(200, { trip_id: itemId, plan, mine: signedIn && !trip.theirs, group: groupOf(itemId), bookings: (signedIn && bookings.get(itemId)) || {},
+      return reply(200, { trip_id: itemId, plan, mine: signedIn && !trip.theirs, group: groupOf(itemId),
+        ...onTrip(itemId, signedIn && (!trip.theirs || !!groupOf(itemId))), bookings: (signedIn && bookings.get(itemId)) || {},
         packing: (signedIn && packing.get(itemId)) || null });
     }
     if (action === "map") return reply(200, mapOf(plan));
@@ -286,6 +295,23 @@ async function handle(request, response) {
     if (["invite", "members", "votes", "expenses"].includes(action)) {
       changeGroup(itemId, request.method, action, item, await bodyOf(request));
       return reply(200, { group: groupOf(itemId) });
+    }
+    if (action === "photos") {
+      const all = photos.get(itemId) ?? [];
+      if (request.method === "GET") {
+        response.writeHead(200, { "Content-Type": "image/jpeg" });
+        return response.end(all.find((photo) => photo.id === item)?.data);
+      }
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      photos.set(itemId, request.method === "DELETE" ? all.filter((photo) => photo.id !== item)
+        : [...all, { id: randomUUID().replaceAll("-", ""), mine: true, by: "Asha", data: Buffer.concat(chunks) }]);
+      return reply(200, { photos: onTrip(itemId, true).photos });
+    }
+    if (action === "reminders") {
+      if (request.method === "PUT") reminded.add(itemId);
+      else reminded.delete(itemId);
+      return reply(200, { reminders: reminded.has(itemId) });
     }
     if (action === "packing") {
       packing.set(itemId, (await bodyOf(request)).items);
@@ -310,6 +336,10 @@ async function handle(request, response) {
 
   if (!signedIn) return reply(401, { detail: "Sign in to continue" });
 
+  if (route === "GET /api/push-key") {
+    const { publicKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+    return reply(200, { key: Buffer.from(await crypto.subtle.exportKey("raw", publicKey)).toString("base64url") });
+  }
   if (route === "GET /api/trips") {
     return reply(200, [...trips].filter(([trip_id, { theirs }]) => !theirs || groupOf(trip_id)).map(([trip_id, { run, created_at, theirs }]) => ({
       joined: theirs,

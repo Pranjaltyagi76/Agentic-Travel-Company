@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useAccount } from "@/lib/account";
 import { deleteAccount, loginUrl, signOut } from "@/lib/api";
 import { resetTime } from "@/lib/format";
+import { stopPush } from "@/lib/push";
 
 import styles from "./AccountScreen.module.css";
 import { Button } from "./Button";
@@ -77,6 +78,7 @@ export function AccountScreen() {
     setBusy(action);
     setError("");
     try {
+      await stopPush().catch(() => {});
       await (action === "out" ? signOut() : deleteAccount());
     } catch {
       setError(

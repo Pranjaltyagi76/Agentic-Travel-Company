@@ -1,7 +1,7 @@
 import { chooseOption, editDay, savePacking, type PlanSource } from "@/lib/api";
 import { withBookings } from "@/lib/costs";
 import { tripTitle } from "@/lib/format";
-import type { BookingKind, Bookings as Booked, Group, PackingItem, Plan } from "@/lib/types";
+import type { BookingKind, Bookings as Booked, Group, PackingItem, Photo, Plan } from "@/lib/types";
 
 import { Bookings } from "./Bookings";
 import { Costs } from "./Costs";
@@ -9,7 +9,9 @@ import { GroupMembers } from "./Group";
 import { Flights } from "./Flights";
 import { Hotels } from "./Hotels";
 import { Itinerary } from "./Itinerary";
+import { OnTrip } from "./OnTrip";
 import { Packing } from "./Packing";
+import { Photos } from "./Photos";
 import {
   Advice,
   BeforeYouGo,
@@ -30,11 +32,13 @@ export type Owner = {
   onChange: (changed: { plan?: Plan; bookings?: Booked; packing?: PackingItem[] }) => unknown;
 };
 
-/** The group going on the trip, for its members. An owner may not have one yet. */
+/** What the people going share. An owner may not have a group yet. */
 export type People = {
   group?: Group | null;
+  photos?: Photo[] | null;
+  reminders?: boolean;
   tripId: () => Promise<string>;
-  onChange: (changed: { group: Group | null }) => unknown;
+  onChange: (changed: { group?: Group | null; photos?: Photo[]; reminders?: boolean }) => unknown;
 };
 
 /** Every part of a plan, in reading order. */
@@ -45,6 +49,7 @@ export function PlanBody({
   mapSource,
   owner,
   people,
+  trip,
 }: {
   plan: Plan;
   stateOf?: (...agents: string[]) => PartState;
@@ -53,6 +58,8 @@ export function PlanBody({
   mapSource?: PlanSource;
   owner?: Owner;
   people?: People;
+  /** The saved trip, once an approved plan has one. */
+  trip?: string;
 }) {
   const plan = { ...estimated, budget_report: withBookings(estimated.budget_report, owner?.bookings) };
   // What is booked already counts at the price that was paid.
@@ -82,10 +89,12 @@ export function PlanBody({
       <Flights plan={plan} state={stateOf("flight_agent")} choose={choose("flight")} people={people} />
       <Hotels plan={plan} state={stateOf("hotel_agent")} choose={choose("hotel")} people={people} />
       <BeforeYouGo plan={plan} state={stateOf("visa_agent", "weather_agent")} />
+      {mapSource && (people || trip) && <OnTrip plan={plan} source={mapSource} people={people} />}
       {owner && (
         <Packing plan={plan} saved={owner.packing}
           save={async (items) => owner.onChange(await savePacking(await owner.tripId(), items))} />
       )}
+      {people && <Photos people={people} trip={trip} />}
       {!running && <Advice plan={plan} />}
       {!running && <Offers offers={plan.deals_report?.offers} />}
     </div>

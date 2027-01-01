@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useMe } from "@/lib/account";
 import { deleteTrip, listTrips } from "@/lib/api";
+import { useKeepOffline } from "@/lib/offline";
 import type { SavedTrip } from "@/lib/types";
 
 import { Button } from "./Button";
@@ -25,6 +26,8 @@ export function SavedTrips() {
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const signedIn = !!useMe()?.user;
+  // So their trips can be found without internet.
+  useKeepOffline("/", ["/api/me", "/api/trips"]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -72,7 +75,7 @@ export function SavedTrips() {
             </div>
             {trip.joined ? null : confirming === trip.trip_id ? (
               <div className={styles.confirm} role="group" aria-label={`Delete ${trip.destination}?`}>
-                <span>Delete it? Shared links will stop working, and its group and shared costs go too.</span>
+                <span>Delete it? Shared links will stop working, and its group, shared costs and photos go too.</span>
                 <Button look="secondary" busy={busy && "Deleting…"} onClick={() => remove(trip)}>
                   Delete
                 </Button>

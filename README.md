@@ -61,6 +61,7 @@ Built, hardened, and covered by **234 automated tests** with CI, and runs entire
 | 🧾 **Booking tracker** | Mark what you booked and what you paid, and the trip cost updates; only you can see it |
 | ✏️ **Edit it yourself** | Change any day or pick another flight or hotel after approving; no AI, so no limits |
 | 👥 **Group trips** | Invite people by link to vote on flights and hotels and split costs, with who owes whom worked out |
+| 📱 **On the trip** | Install it like an app, open plans without internet, get reminders as notifications and keep trip photos |
 | 🧳 **Packing list, calendar & directions** | A checklist started from the plan, an .ics file with each day, and each day's route on Google Maps |
 | 🍽️ **Follows your preferences** | Food preferences reach every meal, and the reviewer checks each day against what you asked for |
 | 🌦️ **Weather for your dates** | A forecast when the trip is close enough, or what those dates were like in the last five years |
@@ -286,6 +287,14 @@ free Hobby plan.
 Once a day, at 3 am India time, Vercel calls `/api/cron/cleanup`, which
 deletes plans older than 30 days, expired sign-ins and old usage counts. It
 needs `CRON_SECRET` and refuses other callers.
+
+Between 6:30 and 7:30 am India time it calls `/api/cron/reminders`, which sends
+that day's trip reminders. The key that signs them is made on first use and kept
+in the database, so there is nothing to set up.
+
+Photos are kept in the database too, within limits set in
+`memory/photo_store.py`: Neon's free plan pauses the database, and so the whole
+site, once 5 GB has been read in a month.
 
 On Vercel the backend writes only to `/tmp`, so it needs `DATABASE_URL` and
 won't start without it. Locally, without a database, everything lives in

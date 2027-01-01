@@ -43,7 +43,7 @@ export function PlanScreen({ id }: { id: string }) {
     document.title = `${title} | AI Travel Company`;
   }, [title]);
 
-  useComingBack(run?.status === "approved" && !!run.group, look);
+  useComingBack(run?.status === "approved", look);
 
   if (load === "signed_out") {
     return (
@@ -148,8 +148,11 @@ export function PlanScreen({ id }: { id: string }) {
         // The packing list keeps itself up to date once the trip is saved.
         onChange: ({ packing }) => (packing && run.saved_trip_id ? undefined : refresh()),
       } : undefined}
+      trip={status === "approved" ? run.saved_trip_id ?? undefined : undefined}
       people={status === "approved" ? {
         group: run.group,
+        photos: run.photos,
+        reminders: run.reminders,
         tripId: async () => run.saved_trip_id ?? (await saveTrip(id)).trip_id,
         onChange: refresh,
       } : undefined}

@@ -116,7 +116,7 @@ export function GroupMembers({ people, title }: { people: People; title: string 
             )}
             {!owner && id === group.me && (
               <Confirm label="Leave group" yes="Leave" busy="Leaving…"
-                question="Leave this group? Costs you’re part of stay, so the others can settle up."
+                question="Leave this group? Costs you’re part of stay, so the others can settle up, and so do photos you added."
                 onYes={async () => onChange(await removeMember(await tripId(), id))} />
             )}
           </li>

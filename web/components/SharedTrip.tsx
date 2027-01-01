@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, getTrip } from "@/lib/api";
 import { tripFacts, tripTitle } from "@/lib/format";
-import type { Bookings, Group, PackingItem, Plan } from "@/lib/types";
+import type { Bookings, Group, PackingItem, Photo, Plan } from "@/lib/types";
 import { useComingBack } from "@/lib/useComingBack";
 
 import { Button } from "./Button";
@@ -21,7 +21,8 @@ type Load =
   | { state: "loading" }
   | { state: "missing" }
   | { state: "unreachable" }
-  | { state: "ready"; plan: Plan; mine: boolean; bookings: Bookings; packing?: PackingItem[] | null; group?: Group | null };
+  | { state: "ready"; plan: Plan; mine: boolean; bookings: Bookings; packing?: PackingItem[] | null; group?: Group | null;
+      photos?: Photo[] | null; reminders?: boolean };
 
 /** A saved trip. Only its owner can change it; its group can vote and share costs. */
 export function SharedTrip({ id, invite }: { id: string; invite?: string }) {
@@ -30,7 +31,7 @@ export function SharedTrip({ id, invite }: { id: string; invite?: string }) {
   // Only sets state once the answer arrives, so it can run from an effect.
   const fetchTrip = useCallback(() => {
     getTrip(id).then(
-      ({ plan, mine = false, bookings = {}, packing, group }) => setLoad({ state: "ready", plan, mine, bookings, packing, group }),
+      ({ plan, mine = false, bookings = {}, ...rest }) => setLoad({ state: "ready", plan, mine, bookings, ...rest }),
       (problem) =>
         setLoad((now) => {
           const missing = problem instanceof ApiError && problem.status < 500;
@@ -41,7 +42,7 @@ export function SharedTrip({ id, invite }: { id: string; invite?: string }) {
   }, [id]);
 
   useEffect(fetchTrip, [fetchTrip]);
-  useComingBack(load.state === "ready" && !!load.group, fetchTrip);
+  useComingBack(load.state === "ready", fetchTrip);
 
   const tryAgain = () => {
     setLoad({ state: "loading" });
@@ -106,8 +107,11 @@ export function SharedTrip({ id, invite }: { id: string; invite?: string }) {
             tripId: async () => id,
             onChange: change,
           } : undefined}
+          trip={id}
           people={load.mine || load.group ? {
             group: load.group,
+            photos: load.photos,
+            reminders: load.reminders,
             tripId: async () => id,
             onChange: change,
           } : undefined}
@@ -117,7 +121,7 @@ export function SharedTrip({ id, invite }: { id: string; invite?: string }) {
             <h2 id="shared">{load.mine ? "Your saved trip" : joined ? "Your group’s trip" : "A shared plan"}</h2>
             <p>
               {load.mine
-                ? "People you share the link with see the plan and your changes to it, but not your bookings, packing list or group."
+                ? "People you share the link with see the plan and your changes to it, but not your bookings, packing list, photos or group."
                 : joined
                 ? "Whoever made this plan can change it. You can vote on flights and hotels and share costs with the group."
                 : "Someone saved this trip plan and shared it with you. Prices are estimates, so check them before you book."}

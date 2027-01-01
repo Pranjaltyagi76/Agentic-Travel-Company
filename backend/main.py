@@ -34,7 +34,10 @@ from backend.accounts import (
     AccountStore, GoogleConfig, SignInFailed, User, google_identity,
     google_login_url)
 from backend.limits import LimitReached, Limits
+from backend.photos import MAX_UPLOAD, BadPhoto, shrink
 from backend.places import locate_plan
+from backend.reminders import (
+    Subscription, new_key, public_key, send_reminders)
 from backend.run_service import RunService, public_plan
 from backend.run_store import APPROVED, AWAITING_REVIEW, RUNNING
 from backend.trip_edits import (
@@ -43,6 +46,7 @@ from backend.trip_group import Expense, Joining, NewInvite, Vote
 from config.logging_config import get_logger
 from memory.company_memory import add_trip_memory, forget_user
 from memory.group_store import GroupFull
+from memory.photo_store import NoRoom
 from state.trip_details import TripDetails
 
 logger = get_logger(__name__)
@@ -168,6 +172,17 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         if run.status not in (AWAITING_REVIEW, APPROVED):
             raise HTTPException(409, "This trip plan isn't ready yet")
         return current_plan(run, trips.trip_for_run(user.user_id, run_id))
+
+    def on_trip(trip_id, user):
+        """Photos and reminders, for the people going."""
+        going = (trip_id and user
+                 and trips.can_join_in(trip_id, user.user_id))
+        return {
+            "photos": trips.photos.photos(
+                trip_id, user.user_id) if going else None,
+            "reminders": bool(going) and trips.reminders.wants(
+                trip_id, user.user_id),
+        }
 
     def pdf(plan):
         # Imported here because it is slow to load and rarely needed.
@@ -301,6 +316,7 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             "packing": trips.packing(trip_id) if trip_id else None,
             "group": trips.groups.group(
                 trip_id, user.user_id) if trip_id else None,
+            **on_trip(trip_id, user),
             "plan": plan,
         }
 
@@ -447,7 +463,8 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         """Anyone with the link can view a saved trip.
 
         What was booked, and for how much, is only for its owner, and so is
-        the packing list. The group is only for the people in it.
+        the packing list. The group and the photos are only for the people
+        in it.
         """
         plan = find_trip(trip_id)
         mine = user is not None and trips.owns(trip_id, user.user_id)
@@ -458,6 +475,7 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             "bookings": trips.bookings(trip_id) if mine else {},
             "packing": trips.packing(trip_id) if mine else None,
             "group": user and trips.groups.group(trip_id, user.user_id),
+            **on_trip(trip_id, user),
         }
 
     def own_trip(trip_id: Id, user: Me):
@@ -588,6 +606,78 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             raise HTTPException(404, "You can't delete this cost")
         return group_of(trip_id, user)
 
+    # ── On the trip ───────────────────────────────────────────────────────
+
+    def going(trip_id: Id, user: Me):
+        if not trips.can_join_in(trip_id, user.user_id):
+            raise HTTPException(404, "Saved trip not found")
+        return trip_id
+
+    GoingTo = Annotated[str, Depends(going)]
+
+    @app.post("/api/trips/{trip_id}/photos", status_code=201)
+    async def add_photo(trip_id: GoingTo, user: Me, request: Request):
+        """Add a photo, sent as the plain body of the request."""
+        data = b""
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > MAX_UPLOAD:
+                raise HTTPException(413, "This photo is too big")
+
+        def add():
+            trips.photos.check_room(trip_id)   # Before the work, and after.
+            trips.photos.add(trip_id, user.user_id, shrink(data))
+            return trips.photos.photos(trip_id, user.user_id)
+
+        try:
+            return {"photos": await run_in_threadpool(add)}
+        except BadPhoto:
+            raise HTTPException(422, "We can't read this photo") from None
+        except NoRoom as exc:
+            raise HTTPException(
+                409 if exc.why == "trip" else 507, "No room for more photos",
+            ) from None
+
+    @app.get("/api/trips/{trip_id}/photos/{photo_id}")
+    def photo(trip_id: GoingTo, photo_id: Id):
+        try:
+            data = trips.photos.read(trip_id, photo_id)
+        except NoRoom:
+            raise HTTPException(
+                429, "Too many photos were looked at today") from None
+        if data is None:
+            raise HTTPException(404, "Photo not found")
+        return Response(data, media_type="image/jpeg", headers={
+            # A photo never changes, and reading one again isn't free.
+            "Cache-Control": "private, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff"})
+
+    @app.delete("/api/trips/{trip_id}/photos/{photo_id}")
+    def delete_photo(trip_id: GoingTo, photo_id: Id, user: Me):
+        """For whoever added it, and the trip's owner."""
+        mine = trips.owns(trip_id, user.user_id)
+        if not trips.photos.delete(
+                trip_id, photo_id, None if mine else user.user_id):
+            raise HTTPException(404, "You can't delete this photo")
+        return {"photos": trips.photos.photos(trip_id, user.user_id)}
+
+    @app.get("/api/push-key")
+    def push_key(user: Me):
+        """What a browser needs before it can receive reminders."""
+        return {"key": public_key(trips.reminders.signing_key(new_key))}
+
+    @app.put("/api/trips/{trip_id}/reminders")
+    def remind(trip_id: GoingTo, body: Subscription, user: Me):
+        """Send this browser reminders about the trip."""
+        trips.reminders.turn_on(trip_id, user.user_id, body.endpoint,
+                                body.keys.model_dump())
+        return {"reminders": True}
+
+    @app.delete("/api/trips/{trip_id}/reminders")
+    def stop_reminding(trip_id: GoingTo, user: Me):
+        trips.reminders.turn_off(trip_id, user.user_id)
+        return {"reminders": False}
+
     @app.get("/api/trips/{trip_id}/calendar")
     def trip_calendar(trip_id: Id):
         return calendar(find_trip(trip_id), trip_id)
@@ -607,14 +697,24 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
 
     # ── Housekeeping ──────────────────────────────────────────────────────
 
-    @app.get("/api/cron/cleanup", include_in_schema=False)
-    def cleanup(request: Request):
-        """Delete old plans and expired data. Vercel calls this once a day."""
+    def only_cron(request: Request):
         secret = os.getenv("CRON_SECRET") or ""
         sent = request.headers.get("authorization") or ""
         if not secret or not secrets.compare_digest(sent, f"Bearer {secret}"):
             raise HTTPException(401, "Not allowed")
 
+    @app.get("/api/cron/reminders", include_in_schema=False,
+             dependencies=[Depends(only_cron)])
+    def reminders():
+        """Vercel calls this each morning, India time."""
+        counts = send_reminders(trips, google.public_url)
+        logger.info("Reminders: %s", counts)
+        return counts
+
+    @app.get("/api/cron/cleanup", include_in_schema=False,
+             dependencies=[Depends(only_cron)])
+    def cleanup():
+        """Delete old plans and expired data. Vercel calls this once a day."""
         old = service.store.older_than(KEEP_RUNS_DAYS * 86400, CLEANUP_BATCH)
         for run_id in old:
             service.forget(run_id)
@@ -623,6 +723,7 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             "sessions": accounts.prune(),
             "usage_days": limits.prune(),
             "cache": purge_cache(),
+            "photo_days": trips.photos.prune(),
         }
         logger.info("Cleanup removed %s", removed)
         return removed

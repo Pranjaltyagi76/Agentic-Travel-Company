@@ -26,6 +26,8 @@ export default function Privacy() {
         <li>What you note as booked: the airline or hotel and what you paid. Only you can see it.</li>
         <li>Changes you make to a saved trip, and your packing list. Only you can see the packing list.</li>
         <li>If you go on a trip with a group: the name you choose for it, your votes, and the costs you share. Only the people in the group can see them.</li>
+        <li>Photos you add to a trip, for you and its group. We keep a smaller copy without the place and time stored inside the photo.</li>
+        <li>If you turn on trip reminders: the address your browser gives us for sending you notifications.</li>
         <li>How many trips and changes you’ve used today, for the daily limits.</li>
       </ul>
 
@@ -37,7 +39,8 @@ export default function Privacy() {
         Nominatim (places on the map). We don’t send them your name or email.
         Links to Google Flights, Booking.com and Google Maps carry your
         places, and for bookings your dates and number of travellers, only when
-        you open them. The
+        you open them. Reminders travel, encrypted, through the notification
+        service of your browser’s maker, such as Google or Apple. The
         site runs on Vercel and the data is stored with Neon. We don’t sell
         your data or show ads.
       </p>
@@ -48,16 +51,24 @@ export default function Privacy() {
         only while you sign in. There are no tracking or advertising cookies.
       </p>
 
+      <h2>On your device</h2>
+      <p>
+        Your browser keeps a copy of the approved plans you open, with your
+        bookings, packing list, group and photos, so they work without internet.
+        Signing out removes what’s yours. On a shared computer, sign out when
+        you’re done.
+      </p>
+
       <h2>Shared links</h2>
       <p>
         When you share a saved trip, anyone with its link can see that trip
         plan and your changes to it. They can’t see your name, your email, what
-        you’ve booked, your packing list or your other trips.
+        you’ve booked, your packing list, your photos or your other trips.
       </p>
       <p>
         An invite link is different: whoever opens it can sign in and join the
-        trip’s group. People in a group see each other’s chosen names, votes and
-        shared costs, but not email addresses.
+        trip’s group. People in a group see each other’s chosen names, votes,
+        shared costs and photos, but not email addresses.
       </p>
 
       <h2>How long we keep it</h2>
@@ -72,7 +83,7 @@ export default function Privacy() {
         account at any time. That deletes your plans, saved trips and the
         history we keep for you, and shared links stop working. In other people’s
         groups, costs you were part of stay so they can settle up, without your
-        name.
+        name. Your photos are deleted everywhere.
       </p>
 
       <h2>Questions</h2>

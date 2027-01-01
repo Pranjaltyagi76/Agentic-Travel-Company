@@ -13,6 +13,8 @@ from datetime import datetime
 from config.database import add_column, open_database
 from config.paths import TRIPS_DB
 from memory.group_store import GroupStore
+from memory.photo_store import PhotoStore
+from memory.reminder_store import ReminderStore
 
 
 class TripStore:
@@ -46,6 +48,13 @@ class TripStore:
         ))
         # Whoever is going along. Deleting a trip deletes its group.
         self.groups = GroupStore(db)
+        self.photos = PhotoStore(db)
+        self.reminders = ReminderStore(db)
+
+    def can_join_in(self, trip_id, user_id):
+        """Whether someone is going: the trip's owner or in its group."""
+        return (self.owns(trip_id, user_id)
+                or self.groups.member_id(trip_id, user_id) is not None)
 
     def save_trip(self, user_id, plan, run_id=""):
         """Persist a plan under user_id; return its share id.
@@ -142,8 +151,9 @@ class TripStore:
 
     def delete_all(self, user_id):
         for trip in self.list_trips(user_id):
-            self.groups.delete_group(trip["trip_id"])
-        self.groups.forget_user(user_id)
+            self._delete_extras(trip["trip_id"])
+        for store in (self.groups, self.photos, self.reminders):
+            store.forget_user(user_id)
         self._db.execute(
             "DELETE FROM trip_packing WHERE trip_id IN "
             "(SELECT trip_id FROM saved_trips WHERE user_id = ?)", (user_id,))
@@ -192,8 +202,13 @@ class TripStore:
                 "DELETE FROM trip_bookings WHERE trip_id = ?", (trip_id,))
             self._db.execute(
                 "DELETE FROM trip_packing WHERE trip_id = ?", (trip_id,))
-            self.groups.delete_group(trip_id)
+            self._delete_extras(trip_id)
         return deleted
+
+    def _delete_extras(self, trip_id):
+        self.groups.delete_group(trip_id)
+        self.photos.delete_trip(trip_id)
+        self.reminders.delete_trip(trip_id)
 
 
 # Module-level singleton used by the frontend.
