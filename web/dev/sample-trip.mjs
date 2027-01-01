@@ -34,7 +34,7 @@ const budget = {
 const flights = [
   { airline: "IndiGo", departure: "05:55", arrival: "16:40", estimated_price: 15500 },
   { airline: "Air India", departure: "13:20", arrival: "00:35", estimated_price: 34500, round_trip: true },
-  { airline: "Singapore Airlines", departure: "21:15", arrival: "11:50", estimated_price: 23100 },
+  { airline: "Singapore Airlines", departure: "21:15", arrival: "11:50", estimated_price: 23100, price_estimated: true },
 ];
 
 const hotels = [
@@ -51,9 +51,14 @@ const visa = {
 };
 
 const weather = {
-  temperature: "28.64°C",
-  condition: "scattered clouds",
-  travel_advice: "Pack light clothes, sunscreen and a thin rain jacket.",
+  kind: "usual",
+  place: "Denpasar",
+  start: leaving,
+  end: new Date(Date.parse(leaving) + 4 * 86_400_000).toISOString().slice(0, 10),
+  years: 5,
+  temperature: "24 to 30°C",
+  condition: "rain on about 7 days in 10",
+  travel_advice: "Pack light clothes and sunscreen. Bring a rain jacket or an umbrella.",
 };
 
 const offers = [
@@ -180,7 +185,7 @@ const sources = {
   flight_agent: "Tavily + LLM",
   hotel_agent: "Tavily + LLM",
   visa_agent: "Tavily + LLM",
-  weather_agent: "OpenWeather",
+  weather_agent: "Open-Meteo",
   deals_agent: "Tavily + LLM",
   itinerary_agent: "LLM",
 };

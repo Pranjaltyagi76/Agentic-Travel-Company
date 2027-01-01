@@ -36,6 +36,8 @@ export type Flight = {
   estimated_price: number;
   /** The price covers coming back too. Older plans only have one-way fares. */
   round_trip?: boolean;
+  /** The AI's own guess, because the pages it read didn't say. */
+  price_estimated?: boolean;
 };
 
 export type Hotel = {
@@ -56,6 +58,17 @@ export type Visa = {
 };
 
 export type Weather = {
+  /**
+   * A forecast for the trip, what its dates are usually like, today's weather,
+   * or an AI estimate. Plans from before 2027 don't say: it's today's.
+   */
+  kind?: "forecast" | "usual" | "now" | "estimate";
+  /** The town it is for, and the days. */
+  place?: string;
+  start?: string;
+  end?: string;
+  /** How many past years "usual" is based on. */
+  years?: number;
   temperature?: string;
   condition?: string;
   travel_advice?: string;

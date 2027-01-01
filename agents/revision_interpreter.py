@@ -29,6 +29,7 @@ Schema
     "days": null,
     "budget": null,
     "destination": null,
+    "main_town": null,
     "reduce_budget": false,
     "hotel_preference": null,
     "transport_preference": null,
@@ -40,6 +41,8 @@ Schema
 
 Rules
 - Leave everything the user did not ask to change as null.
+- "main_town", only with a new destination, is the town or city there where
+  most travellers stay, such as Denpasar for Bali.
 - "depart_date" is the new leaving date as YYYY-MM-DD. Today is
   {date.today().isoformat()}.
 - "travelers" is the new total number of people.

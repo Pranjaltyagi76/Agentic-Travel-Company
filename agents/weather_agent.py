@@ -47,7 +47,7 @@ def weather_agent(
 
     response = tool_weather_analysis(
 
-        destination
+        requirements
 
     )
     tool_logs = state.get(
@@ -94,25 +94,8 @@ def weather_agent(
 
     else:
 
-        weather_report = None
-
-    if not weather_report:
-
-        weather_report = {
-
-            "destination":
-            destination,
-
-            "temperature":
-            "30°C",
-
-            "condition":
-            "Sunny",
-
-            "travel_advice":
-            "Weather is suitable for travel."
-
-        }
+        # Nothing is better than made-up weather.
+        weather_report = {}
 
     activities = log_activity(
 
@@ -249,7 +232,7 @@ def weather_agent(
 
 def tool_weather_analysis(
 
-    destination
+    requirements
 
 ):
 
@@ -257,7 +240,7 @@ def tool_weather_analysis(
 
         "weather",
 
-        destination=destination
+        requirements=requirements
 
     )
 

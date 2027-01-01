@@ -31,7 +31,7 @@ export default function Privacy() {
       <p>
         To make a plan, the details of your trip go to the services that do the
         work: Groq (the AI that writes the plan), Tavily (web search for
-        flights, hotels and offers), OpenWeather (weather) and OpenStreetMap’s
+        flights, hotels and offers), Open-Meteo and OpenWeather (weather) and OpenStreetMap’s
         Nominatim (places on the map). We don’t send them your name or email.
         Links to Google Flights and Booking.com carry your
         places, dates and number of travellers, only when you open them. The

@@ -12,6 +12,7 @@ import agents.budget_agent as budget
 import backend.main as main
 import agents.critic_agent as critic
 import agents.planner_agent as planner
+import tools.currency as currency
 import tools.deals_tool as deals
 import tools.flight_tool as flight
 import tools.hotel_tool as hotel
@@ -58,9 +59,19 @@ class _CountingLLM:
 class _Weather:
     status_code = 200
 
+    def raise_for_status(self):
+        pass
+
     def json(self):
         return {"main": {"temp": 30, "humidity": 50},
                 "weather": [{"main": "Clear"}], "wind": {"speed": 2}}
+
+
+@pytest.fixture(autouse=True)
+def no_live_rates(monkeypatch):
+    """Convert with the built-in exchange rates, not today's."""
+    monkeypatch.setattr(currency, "_rates_until", float("inf"))
+    monkeypatch.setattr(currency, "_rates", currency.PER_RUPEE)
 
 
 @pytest.fixture
@@ -80,6 +91,7 @@ def stub_agents(monkeypatch):
     )
     monkeypatch.setattr(weather, "OPENWEATHER_API_KEY", "k")
     monkeypatch.setattr(weather.requests, "get", lambda *a, **k: _Weather())
+    monkeypatch.setattr(weather, "find_place", lambda query: None)
     monkeypatch.setattr(tool_manager_module, "cache", TTLCache(SQLiteDatabase(":memory:")))
     return main, light
 

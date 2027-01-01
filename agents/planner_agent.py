@@ -258,6 +258,7 @@ Return exactly this schema.
 
 {{
     "destination": "",
+    "main_town": "",
     "origin": "",
     "depart_date": "",
     "days": 0,
@@ -280,6 +281,9 @@ Rules
 - Consider previous trips.
 - If budget_sensitive=True then recommend economical planning.
 - "origin" is the departure city. If the user does not mention one, use "Delhi".
+- "main_town" is the town or city in the destination where most travellers
+  stay, such as Denpasar for Bali, Tokyo for Japan or Leh for Ladakh. If the
+  destination is itself a town or city, repeat it.
 - "depart_date" MUST be an absolute date in YYYY-MM-DD format. Resolve
   relative phrases ("next month", "this weekend", "in December") using today's
   date. If no date is mentioned, return "".

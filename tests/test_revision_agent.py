@@ -101,3 +101,17 @@ def test_revision_agent_refreshes_itinerary_on_destination_change(monkeypatch):
     # The re-run agent saw the UPDATED destination, not the original one.
     assert out["itinerary"] == {"day_1": "Explore Bali"}
     assert "deals_report" in out
+
+
+def test_new_dates_need_new_weather():
+    assert ra._decide_reruns({"depart_date": "2027-03-10"})["weather"]
+    assert ra._decide_reruns({"days": 9})["weather"]
+
+
+def test_a_new_destination_forgets_the_old_town():
+    from agents.revision_updater import update_requirements
+    old = {"destination": "Bali", "main_town": "Denpasar"}
+    assert update_requirements(old, {"destination": "Ladakh"})["main_town"] == ""
+    assert update_requirements(
+        old, {"destination": "Ladakh", "main_town": "Leh"})["main_town"] == "Leh"
+    assert update_requirements(old, {"days": 4})["main_town"] == "Denpasar"

@@ -163,3 +163,22 @@ def test_search_context_keeps_only_trimmed_text():
     assert out.count("x") == 100
     assert "B" in out and "secret-id" not in out
     assert search_context(None) == ""
+
+
+def test_guessed_fares_are_marked(monkeypatch):
+    page = "Found Air: return from $210."
+    monkeypatch.setattr("tools.tavily_tools.TavilyTool.run", lambda self, query, **k:
+                        ToolResponse(success=True, tool_name="Tavily", source="stub",
+                                     data={"results": [{"title": "T", "content": page}]}))
+    monkeypatch.setattr(ft, "llm", _FakeLLM({"flights": [
+        {"airline": "Found Air", "estimated_price": 210, "currency": "USD"},
+        {"airline": "Forgetful Air", "estimated_price": 9000, "currency": "INR"},
+    ]}))
+    assert {f["airline"]: f["price_estimated"]
+            for f in ft.FlightTool().run(REQUIREMENTS).data} == {
+        "Found Air": False, "Forgetful Air": True}
+
+    # Without a search, every fare is an estimate.
+    _stub_search(monkeypatch, success=False)
+    assert all(f["price_estimated"]
+               for f in ft.FlightTool().run(REQUIREMENTS).data)

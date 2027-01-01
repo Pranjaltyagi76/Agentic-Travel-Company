@@ -51,6 +51,7 @@ class FlightOption(BaseModel):
     # Whether the price covers coming back too. Older plans don't say: they
     # only had one-way fares.
     round_trip: bool = False
+    price_estimated: bool = False
 
     @field_validator("estimated_price", mode="before")
     @classmethod

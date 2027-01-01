@@ -103,7 +103,7 @@ def test_return_and_one_way_fares_are_told_apart(stub_agents, monkeypatch):
     report = reconcile_budget(
         {"estimated_trip_cost": 1}, {"travelers": 2, "days": 3}, flights, [])
     assert report["flight_cost"] == 18000
-    assert "₹9,000 return, for 2 travellers" in report["budget_reason"]
+    assert "₹9,000 return (an AI estimate), for 2 travellers" in report["budget_reason"]
 
 
 def test_changes_to_dates_travellers_and_passport():
@@ -117,6 +117,6 @@ def test_changes_to_dates_travellers_and_passport():
     def reruns(**request):
         return {k for k, v in revision._decide_reruns(request).items() if v}
 
-    assert reruns(depart_date=asked["depart_date"]) == {"flight"}
+    assert reruns(depart_date=asked["depart_date"]) == {"flight", "weather"}
     assert reruns(travelers=4) == {"budget"}
     assert reruns(passport="Nepal") == {"visa"}

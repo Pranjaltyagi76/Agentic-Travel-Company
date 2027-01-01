@@ -43,6 +43,9 @@ export default function Layout({ children }: { children: ReactNode }) {
           <main className={styles.main}>{children}</main>
           <footer className={styles.footer}>
             <Link href="/privacy">Privacy</Link>
+            {/* Both services are free as long as we link to them. */}
+            <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a>
+            <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>
           </footer>
         </AccountProvider>
       </body>

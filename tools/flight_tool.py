@@ -3,7 +3,7 @@ import time
 from config.json_parser import invoke_llm_json
 from config.llm import llm_light as llm
 from tools.base_tool import BaseTool, normalize
-from tools.currency import in_rupees
+from tools.currency import in_rupees, is_in
 from tools.tavily_tools import TavilyTool, search_context
 from tools.tool_response import ToolResponse
 from state.trip_details import travel_month
@@ -80,10 +80,11 @@ Schema
 """
 
 
-# Sites that sell tickets. Models sometimes name one as the airline.
+# Sites that sell tickets, and other things models give as the airline.
 _SELLERS = ("kayak", "cleartrip", "makemytrip", "skyscanner", "expedia",
             "goibibo", "ixigo", "yatra", "easemytrip", "trip.com", "momondo",
-            "google", "booking.com", "cheapflights", "agoda", "happyfares")
+            "google", "booking.com", "cheapflights", "agoda", "happyfares",
+            "various", "multiple")
 
 
 def _is_airline(name):
@@ -95,13 +96,19 @@ def _is_return(fare_type):
     return "return" in words or "round" in words
 
 
-def _ask(prompt, destination):
+def _ask(prompt, destination, results=""):
     result = invoke_llm_json(llm, prompt)
     if not isinstance(result, dict):
         return []
+    rows = result.get("flights")
+    # A fare the results don't give is a guess. Telling the model that it may
+    # guess makes it do so even when they do give one, so it isn't told.
+    rows = [{**row, "price_estimated":
+             not is_in(row.get("estimated_price"), results)}
+            for row in rows if isinstance(row, dict)
+            ] if isinstance(rows, list) else []
     # Rows without a usable price are dropped by the validator.
-    rows = in_rupees(
-        result.get("flights"), "estimated_price", _LOWEST, _HIGHEST)
+    rows = in_rupees(rows, "estimated_price", _LOWEST, _HIGHEST)
     return validate_flights([
         {**row, "destination": destination,
          "round_trip": _is_return(row.get("fare_type"))}
@@ -119,8 +126,8 @@ class FlightTool(BaseTool):
             "destination": normalize(requirements.get("destination")),
             "origin": normalize(requirements.get("origin") or _DEFAULT_ORIGIN),
             "month": travel_month(requirements),
-            # Fares saved before this didn't say whether they were returns.
-            "fares": "return",
+            # Fares saved before this didn't say which ones are guesses.
+            "fares": "marked",
         }
 
     def run(self, requirements, **kwargs):
@@ -149,11 +156,10 @@ class FlightTool(BaseTool):
         )
 
         if search.success:
+            results = search_context(search.data)
             flights = _ask(
-                _search_prompt(
-                    origin, destination, month, search_context(search.data)),
-                destination,
-            )
+                _search_prompt(origin, destination, month, results),
+                destination, results)
             if flights:
                 return respond("Tavily + LLM", flights)
 

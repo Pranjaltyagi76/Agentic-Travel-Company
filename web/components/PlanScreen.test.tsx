@@ -279,6 +279,41 @@ test("a hotel price or rating the AI guessed is marked", async () => {
   expect(within(hotels).getByText(/the pages we found didn’t give/)).toBeTruthy();
 });
 
+test("a fare the AI guessed is marked", async () => {
+  run.plan = {
+    flight_source: "Tavily + LLM",
+    flight_options: [
+      { airline: "Found Air", departure: "06:00", arrival: "09:00", estimated_price: 9000, round_trip: true },
+      { airline: "Guessed Air", departure: "06:00", arrival: "09:00", estimated_price: 9500, round_trip: true, price_estimated: true },
+    ],
+  };
+  render(<PlanScreen id={ID} />);
+  const flights = await screen.findByRole("region", { name: "Flights" });
+  const [found, guessed] = within(flights).getAllByRole("listitem");
+  expect(within(found).queryByText("AI estimate")).toBeNull();
+  expect(within(guessed).getByText("AI estimate")).toBeTruthy();
+  expect(within(flights).getByText(/fares the pages we found didn’t give/)).toBeTruthy();
+});
+
+test.each([
+  [{ kind: "forecast" as const }, "Weather forecast", /^For Denpasar, 10 Mar 2027 to 14 Mar 2027\. Forecasts change/],
+  [{ kind: "usual" as const, years: 4 }, "Usual weather", /^What Denpasar was like around 10 Mar to 14 Mar in the last 4 years/],
+  [{ kind: "estimate" as const }, "Usual weather", /^An AI estimate for Denpasar/],
+  [{}, "Weather today", /^This is today’s weather/],
+])("the weather says which days it is for: %o", async (weather, label, note) => {
+  run.plan = {
+    weather_report: {
+      temperature: "24 to 31°C", condition: "dry", place: "Denpasar",
+      start: "2027-03-10", end: "2027-03-14", ...weather,
+    },
+  };
+  render(<PlanScreen id={ID} />);
+  const part = await screen.findByRole("region", { name: "Before you go" });
+  expect(within(part).getByText(label)).toBeTruthy();
+  expect(within(part).getByText("24 to 31°C, Dry")).toBeTruthy();
+  expect(within(part).getByText(note)).toBeTruthy();
+});
+
 test("a finished plan can be watched being made, change by change", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true })); // Reduced motion: starts at the end.
   render(<PlanScreen id={ID} />);

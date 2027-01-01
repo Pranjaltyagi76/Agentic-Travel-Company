@@ -56,10 +56,11 @@ Built, hardened, and covered by **234 automated tests** with CI, and runs entire
 | | |
 |---|---|
 | 🧭 **Natural-language planning** | "Trip to Paris for 6 days under 3 lakhs" → a complete, costed itinerary |
-| ✈️🏨 **Flight & hotel options** | Extracted from live web search, prices normalized to INR |
+| ✈️🏨 **Flight & hotel options** | Extracted from live web search, prices converted at the day’s exchange rates, and guessed ones marked |
 | 🔗 **Booking links** | Each flight and hotel opens on Google Flights or Booking.com with your dates and travellers filled in |
 | 🧾 **Booking tracker** | Mark what you booked and what you paid, and the trip cost updates; only you can see it |
 | 🍽️ **Follows your preferences** | Food preferences reach every meal, and the reviewer checks each day against what you asked for |
+| 🌦️ **Weather for your dates** | A forecast when the trip is close enough, or what those dates were like in the last five years |
 | 🗺️ **Interactive map** | Each day's places on an OpenStreetMap map, looked up with Nominatim and cached |
 | 📄 **PDF export** | The whole plan as a download, laid out like the plan page (ReportLab) |
 | 🏷️ **Offers with sources** | Only offers traced to a real web page; made-up codes and ended offers are dropped |
@@ -113,7 +114,7 @@ flowchart TD
 
 **Orchestration:** LangGraph · LangChain
 **LLM:** Groq — GPT-OSS 120B for reasoning, GPT-OSS 20B for extraction (each falls back to the other)
-**Data APIs:** Tavily (search) · OpenWeather · Nominatim/Geopy
+**Data APIs:** Tavily (search) · Open-Meteo (forecasts and past weather) · OpenWeather · [ExchangeRate-API](https://www.exchangerate-api.com) · Nominatim/Geopy
 **Website:** Next.js · React · Leaflet
 **Backend:** FastAPI with server-sent events
 **Persistence:** Postgres / Neon (checkpoints, cache, trips, memory), with SQLite files as the local default
@@ -148,6 +149,9 @@ Fill in `.env` (free tiers available for all):
 | `DATABASE_URL` | Neon Postgres connection string | For deployment |
 | `PUBLIC_URL` | The website's address (default `http://localhost:3000`; on Vercel, the production address) | Optional |
 | `CRON_SECRET` | Protects the daily clean-up job | For deployment |
+
+Open-Meteo and ExchangeRate-API need no key. Open-Meteo's free service is for
+non-commercial sites only, and both ask for the credits in the website's footer.
 
 ### 3. Run
 

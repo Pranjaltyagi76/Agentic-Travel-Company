@@ -538,10 +538,11 @@ def reconcile_budget(budget_report, requirements, flights, hotels):
         fare = _rupees(cheapest["estimated_price"])
         report["flight_cost"] = int(return_fare(cheapest) * travelers)
         people = _plural(travelers, "traveller")
+        guess = " (an AI estimate)" if cheapest.get("price_estimated") else ""
         basis.append(
-            f"Flights use the cheapest fare found, {fare} return, for {people}."
+            f"Flights use the cheapest fare found, {fare} return{guess}, for {people}."
             if cheapest.get("round_trip") else
-            f"Flights use the cheapest fare found, {fare} each way, "
+            f"Flights use the cheapest fare found, {fare} each way{guess}, "
             f"for {people} going and coming back."
         )
 

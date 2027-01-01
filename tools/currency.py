@@ -6,14 +6,24 @@ and the conversion happens here.
 """
 
 import re
+import threading
+import time
+
+import requests
 
 from config.logging_config import get_logger
+from tools.cache import cache, make_key
 
 logger = get_logger(__name__)
 
-# Units of each currency one rupee buys. Every price in the app is a rough
-# one, so these only need refreshing now and then. Rates from
-# open.er-api.com, 31 December 2026.
+# Free and without a key, as long as the site links to them (the footer does).
+# It changes once a day, and asks not to be called more than hourly.
+_RATES_URL = "https://open.er-api.com/v6/latest/INR"
+_RATES_TTL = 12 * 3600
+_RETRY_SECONDS = 15 * 60
+
+# Units of each currency one rupee buys, for when today's rates can't be had.
+# From the same service, 31 December 2026.
 PER_RUPEE = {
     "INR": 1,
     "AED": 0.039166, "AUD": 0.016479, "BDT": 1.337526, "BHD": 0.00401,
@@ -31,6 +41,47 @@ PER_RUPEE = {
     "TRY": 0.552255, "TWD": 0.352976, "TZS": 30.031054, "USD": 0.010665,
     "UZS": 129.405563, "VND": 276.935355, "ZAR": 0.191591,
 }
+
+
+_lock = threading.Lock()
+_rates, _rates_until = PER_RUPEE, 0.0
+
+
+def _fetch():
+    """Today's rates, or None if the reply can't be trusted."""
+    response = requests.get(_RATES_URL, timeout=5)
+    response.raise_for_status()
+    reply = response.json()
+    if reply.get("result") != "success" or reply.get("base_code") != "INR":
+        return None
+    found = {code: float(rate) for code, rate in reply["rates"].items()
+             if float(rate) > 0}
+    # A mix-up of units would make every price wrong, so better old than odd.
+    if not 1 / 3 < found.get("USD", 0) / PER_RUPEE["USD"] < 3:
+        return None
+    return found
+
+
+def rates():
+    """Units of each currency one rupee buys, at most a day or so old."""
+    global _rates, _rates_until
+    with _lock:
+        if time.time() < _rates_until:
+            return _rates
+        key = make_key("rates", {"base": "INR"})
+        found, keep = cache.get(key), _RETRY_SECONDS
+        if not found:
+            try:
+                found = _fetch()
+            except Exception as exc:
+                logger.warning("Exchange rates failed: %s", type(exc).__name__)
+            if found:
+                cache.set(key, found, _RATES_TTL)
+        if found:
+            keep = 3600
+        _rates = {**PER_RUPEE, **(found or {}), "INR": 1}
+        _rates_until = time.time() + keep
+        return _rates
 
 
 def first_number(value):
@@ -61,7 +112,7 @@ def in_rupees(rows, field, lowest, highest):
         if not isinstance(row, dict):
             continue
         currency = str(row.get("currency") or "").strip().upper()
-        rate = PER_RUPEE.get(currency)
+        rate = 1 if currency == "INR" else rates().get(currency)
         price = round(first_number(row.get(field)) / rate) if rate else 0
         if lowest <= price <= highest:
             kept.append({**row, field: price})

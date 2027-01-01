@@ -112,3 +112,13 @@ def test_offers_keep_only_what_the_page_says():
     ]
     assert offers[0]["url"] == "https://example.com/goa"
     assert check_offers(None, RESULTS) == []
+
+
+def test_the_total_says_when_the_fare_is_a_guess():
+    flights = [{"estimated_price": 9000, "round_trip": True,
+                "price_estimated": True}]
+    reason = reconcile_budget(BUDGET, {"days": 3}, flights, [])["budget_reason"]
+    assert "₹9,000 return (an AI estimate), for 1 traveller" in reason
+    del flights[0]["price_estimated"]
+    reason = reconcile_budget(BUDGET, {"days": 3}, flights, [])["budget_reason"]
+    assert "₹9,000 return, for 1 traveller" in reason

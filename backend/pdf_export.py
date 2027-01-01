@@ -138,15 +138,18 @@ def pdf_filename(plan):
     return f"travel-plan-{slug}.pdf" if slug else "travel-plan.pdf"
 
 
+def _day(when):
+    return f"{when.day} {when:%B %Y}"
+
+
 def _dates(trip):
     try:
         leave = date.fromisoformat(trip.get("depart_date") or "")
         back = leave + timedelta(max(int(trip.get("days") or 1), 1) - 1)
     except (TypeError, ValueError):
         return ""
-    day = "{0.day} {0:%B %Y}".format
-    return f"{day(leave)} to {day(back)}" if back > leave else (
-        f"Leaving {day(leave)}")
+    return f"{_day(leave)} to {_day(back)}" if back > leave else (
+        f"Leaving {_day(leave)}")
 
 
 def _facts(trip):
@@ -266,8 +269,8 @@ def _flights(flights, origin, destination):
     if not flights:
         return story + [_p("We didn't find any flights. Try an airline or "
                            "booking site.")]
-    story.append(_p("Rough fares for one adult, going and coming back, from a "
-                    "web search, not live offers. "
+    story.append(_p("Rough fares for one adult, going and coming back, "
+                    "not live offers. "
                     "Check the airline for times and the current fare.",
                     "note"))
     rows = []
@@ -277,7 +280,9 @@ def _flights(flights, origin, destination):
         price = return_fare(f)
         rows.append([
             [_p(f.get("airline") or "Airline", "bold"), _p(route, "note")],
-            _p(_rs(price) if price else "Price not found", "rightBold"),
+            [_p(_rs(price) if price else "Price not found", "rightBold")]
+            + ([_p("AI estimate", "right")]
+               if price and f.get("price_estimated") else []),
         ])
     return story + [Spacer(1, 4), _rows_with_rules(
         rows, [_PAGE_WIDTH * 0.7, _PAGE_WIDTH * 0.3])]
@@ -307,6 +312,33 @@ def _hotels(hotels):
         rows, [_PAGE_WIDTH * 0.7, _PAGE_WIDTH * 0.3])]
 
 
+def _weather_words(weather):
+    """What kind of weather this is, as on the website: a label and a note."""
+    place = weather.get("place") or "your destination"
+    kind = weather.get("kind")
+    try:
+        start, end = (date.fromisoformat(weather.get(k) or "")
+                      for k in ("start", "end"))
+        when = (_day(start) if start == end
+                else f"{_day(start)} to {_day(end)}")
+    except (TypeError, ValueError):
+        when = "your dates"
+    if kind == "forecast":
+        return "Weather forecast", (
+            f"For {place}, {when}. Forecasts change, so check again before "
+            "you pack. Weather data by Open-Meteo.com.")
+    if kind == "usual":
+        return "Usual weather", (
+            f"What {place} was like around {re.sub(r' [0-9]{4}', '', when)} in the last "
+            f"{weather.get('years') or 5} years. It's too early for a "
+            "forecast. Weather data by Open-Meteo.com.")
+    if kind == "estimate":
+        return "Usual weather", (
+            f"An AI estimate for {place}. Check a forecast before you pack.")
+    return "Weather today", (
+        "This is today's weather, not a forecast for your dates.")
+
+
 def _before_you_go(visa, weather):
     story = [_p("Before you go", "h2")]
     if not visa and not weather:
@@ -329,11 +361,11 @@ def _before_you_go(visa, weather):
             str(weather.get("temperature") or ""))
         now = ", ".join(_sentence(x) for x in (
             temperature, weather.get("condition")) if x)
-        story += [_p("Weather today", "label"), _p(now or "-", "bold")]
+        label, note = _weather_words(weather)
+        story += [_p(label, "label"), _p(now or "-", "bold")]
         if weather.get("travel_advice"):
             story.append(_p(weather["travel_advice"]))
-        story.append(_p("This is today's weather, not a forecast for your "
-                        "dates.", "note"))
+        story.append(_p(note, "note"))
     return story
 
 
@@ -381,7 +413,7 @@ def _footer(canvas, doc):
     canvas.drawString(
         18 * mm, 10 * mm,
         "AI Travel Company · Prices are rough estimates from web searches. "
-        "Nothing has been booked.")
+        "Nothing has been booked. Rates By Exchange Rate API.")
     canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Page {doc.page}")
     canvas.restoreState()
 

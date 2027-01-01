@@ -7,7 +7,7 @@ import { money } from "@/lib/format";
 import type { Plan } from "@/lib/types";
 
 import styles from "./Flights.module.css";
-import { Origin, Part, type PartState } from "./PlanParts";
+import { Estimate, Origin, Part, type PartState } from "./PlanParts";
 import { SiteLink } from "./SiteLink";
 import { Bone } from "./Skeleton";
 
@@ -16,6 +16,10 @@ export function Flights({ plan, state }: { plan: Plan; state: PartState }) {
   const { flight_options: flights, extracted_requirements: trip } = plan;
   const chosen = flightInTotal(plan);
   const settled = state === "settled";
+  // When everything is an estimate, the line above the flights already says so.
+  const estimates = plan.flight_source !== "LLM" && flights?.some(
+    (flight) => flight.price_estimated && flight.estimated_price > 0,
+  );
   return (
     <Part
       title="Flights"
@@ -31,6 +35,7 @@ export function Flights({ plan, state }: { plan: Plan; state: PartState }) {
         <>
           {!plan.flight_verified && (
             <Origin source={plan.flight_source} what="fares">
+              {estimates && "“AI estimate” marks fares the pages we found didn’t give. "}
               Fares are for one adult, going and coming back. Check live times
               and fares before you book.
             </Origin>
@@ -51,7 +56,8 @@ export function Flights({ plan, state }: { plan: Plan; state: PartState }) {
                 <div className={styles.stub}>
                   {flight.estimated_price > 0 ? (
                     <p>
-                      <strong>{money(returnFare(flight))}</strong> each, return
+                      <strong>{money(returnFare(flight))}</strong> each, return{" "}
+                      {flight.price_estimated && <Estimate />}
                     </p>
                   ) : (
                     <p>Price not found</p>

@@ -49,7 +49,7 @@ def _decide_reruns(revision):
 
     # Day count drives the per-day plan; budget drives which offers are useful.
     if revision.get("days") is not None:
-        reruns["itinerary"] = True
+        reruns["itinerary"] = reruns["weather"] = True
 
     if revision.get("budget") is not None:
         reruns["deals"] = True
@@ -68,9 +68,9 @@ def _decide_reruns(revision):
         if revision.get("travel_style"):
             reruns["itinerary"] = True
 
-    # Fares are searched for the month of the trip.
+    # Fares are searched for the month of the trip, the weather for its days.
     if revision.get("depart_date"):
-        reruns["flight"] = True
+        reruns["flight"] = reruns["weather"] = True
 
     if revision.get("travelers"):
         reruns["budget"] = True

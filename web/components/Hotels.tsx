@@ -9,7 +9,7 @@ import type { Plan } from "@/lib/types";
 
 import { ChooseDates } from "./Flights";
 import styles from "./Hotels.module.css";
-import { Origin, Part, type PartState } from "./PlanParts";
+import { Estimate, Origin, Part, type PartState } from "./PlanParts";
 import { SiteLink } from "./SiteLink";
 import { Bone } from "./Skeleton";
 
@@ -97,8 +97,6 @@ export function Hotels({ plan, state }: { plan: Plan; state: PartState }) {
     </Part>
   );
 }
-
-const Estimate = () => <span className={styles.estimate}>AI estimate</span>;
 
 function Rating({ of: rating, estimated }: { of: number; estimated?: boolean }) {
   const row = [1, 2, 3, 4, 5].map((n) => <Star key={n} size={16} fill="currentColor" strokeWidth={0} />);

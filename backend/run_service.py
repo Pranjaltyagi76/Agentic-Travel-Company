@@ -57,7 +57,7 @@ AGENT_TOOLS = {
     "deals_agent": "Deals Tool",
     "itinerary_agent": "Itinerary Tool",
 }
-SOURCES = ("Tavily + LLM", "LLM", "OpenWeather")
+SOURCES = ("Tavily + LLM", "LLM", "Open-Meteo", "OpenWeather")
 
 BUSY_MESSAGE = (
     "The AI service has reached its usage limit. Please try again later."

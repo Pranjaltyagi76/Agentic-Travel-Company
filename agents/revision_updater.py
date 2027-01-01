@@ -135,6 +135,11 @@ def update_requirements(
 
         )
 
+    if revision_request.get("destination"):
+
+        # The old destination's town would give the wrong weather.
+        updated["main_town"] = str(revision_request.get("main_town") or "")
+
     depart_date = clean_date(revision_request.get("depart_date"))
 
     if depart_date:

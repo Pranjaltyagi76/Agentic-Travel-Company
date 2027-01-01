@@ -78,8 +78,8 @@ export const AGENTS = {
     name: "Weather",
     icon: CloudSun,
     line: "var(--line-weather)",
-    role: "Checks today’s weather",
-    task: "Checks today’s weather at your destination.",
+    role: "Checks your travel dates",
+    task: "Checks the forecast for your dates, or what they’re usually like if it’s too early for one.",
   },
   deals_agent: {
     name: "Deals",
@@ -138,6 +138,7 @@ export const RESEARCH = [
 const SOURCES: Record<string, string> = {
   "Tavily + LLM": "Web search with Tavily, read by AI",
   LLM: "The AI’s general knowledge, not a search",
+  "Open-Meteo": "Open-Meteo",
   OpenWeather: "OpenWeather",
   none: "No source answered, so treat this part as a placeholder",
 };

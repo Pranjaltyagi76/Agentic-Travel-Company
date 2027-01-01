@@ -3,9 +3,9 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { AGENTS } from "@/lib/agents";
 import { DEFAULT_PASSPORT } from "@/lib/countries";
-import { count, sentence, siteOf, temperature } from "@/lib/format";
+import { count, niceDate, sentence, siteOf, temperature } from "@/lib/format";
 import { criticScore, findOffers } from "@/lib/progress";
-import type { Offer, Plan } from "@/lib/types";
+import type { Offer, Plan, Weather } from "@/lib/types";
 
 import { LineIcon, type Look } from "./LineIcon";
 import styles from "./PlanParts.module.css";
@@ -69,6 +69,9 @@ export function Part({
     </section>
   );
 }
+
+/** Marks a number the AI guessed because the pages it read didn't give one. */
+export const Estimate = () => <span className={styles.estimate}>AI estimate</span>;
 
 /** How far to trust prices nobody has confirmed. */
 export function Origin({ source, what, children }: {
@@ -143,7 +146,7 @@ export function BeforeYouGo({ plan, state }: { plan: Plan; state: PartState }) {
           )}
           {weather && (weather.temperature || weather.condition) && (
             <div>
-              <dt>Weather today</dt>
+              <dt>{WEATHER[weather.kind ?? "now"]}</dt>
               <dd>
                 <strong>
                   {[weather.temperature && temperature(weather.temperature),
@@ -153,7 +156,7 @@ export function BeforeYouGo({ plan, state }: { plan: Plan; state: PartState }) {
                 </strong>
                 {weather.travel_advice && <p>{weather.travel_advice}</p>}
                 <p className={styles.quiet}>
-                  This is today’s weather, not a forecast for your dates.
+                  <WeatherNote weather={weather} />
                 </p>
               </dd>
             </div>
@@ -162,6 +165,31 @@ export function BeforeYouGo({ plan, state }: { plan: Plan; state: PartState }) {
       )}
     </Part>
   );
+}
+
+const WEATHER = {
+  forecast: "Weather forecast",
+  usual: "Usual weather",
+  estimate: "Usual weather",
+  now: "Weather today",
+};
+
+/** Which days and place the weather is for, and how sure it is. */
+function WeatherNote({ weather }: { weather: Weather }) {
+  const { kind, place = "your destination", start, end } = weather;
+  const dates = !start || !end ? "your dates"
+    : start === end ? niceDate(start)
+      : `${niceDate(start)} to ${niceDate(end)}`;
+  switch (kind) {
+    case "forecast":
+      return `For ${place}, ${dates}. Forecasts change, so check again before you pack.`;
+    case "usual":
+      return `What ${place} was like around ${dates.replace(/ \d{4}/g, "")} in the last ${weather.years ?? 5} years. It’s too early for a forecast.`;
+    case "estimate":
+      return `An AI estimate for ${place}. Check a forecast before you pack.`;
+    default:
+      return "This is today’s weather, not a forecast for your dates.";
+  }
 }
 
 /** What the reviewing agent thinks; nothing to say means nothing to show. */

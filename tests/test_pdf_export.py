@@ -106,3 +106,23 @@ def test_text_the_fonts_cant_draw_is_swapped():
     text = _text(build_travel_pdf({"weather_report": {"temperature": "19.62°C",
                                                       "condition": "haze"}}))
     assert "20°C, Haze" in text.replace("\\260", "°")
+
+
+def test_pdf_marks_guessed_fares():
+    flight = {**_FULL_STATE["flight_options"][0], "price_estimated": True}
+    text = _text(build_travel_pdf({**_FULL_STATE, "flight_options": [flight]}))
+    assert text.count("AI estimate") == 1
+
+
+def test_pdf_says_what_kind_of_weather_it_is():
+    def words(**weather):
+        return _text(build_travel_pdf({"weather_report": {
+            "temperature": "24 to 31°C", "condition": "dry", "place": "Denpasar",
+            "start": "2027-01-10", "end": "2027-01-14", **weather}}))
+
+    forecast = words(kind="forecast")
+    assert "Weather forecast" in forecast and "Open-Meteo.com" in forecast
+    assert "For Denpasar, 10 January 2027 to 14 January 2027" in forecast
+    assert "in the last 5 years" in words(kind="usual", years=5)
+    assert "AI estimate for Denpasar" in words(kind="estimate")
+    assert "Weather today" in words(kind="now")
