@@ -106,8 +106,9 @@ def test_failed_run_continues_without_repeating_finished_agents(
 
     def fail_once():
         # Fail only after the parallel flight search has been saved.
+        # Look for its result: the empty starting state has the key too.
         for _ in range(500):
-            if any("flight_options" in str(w)
+            if any("airline" in str(w)
                    for w in list(travel.saver.writes.values())):
                 break
             time.sleep(0.01)

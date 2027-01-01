@@ -7,6 +7,7 @@
   margin: 0;
   padding: 0;
   border: 0;
+  container-type: inline-size;
 }
 
 .details legend {
@@ -57,14 +58,14 @@
   font-weight: 600;
 }
 
-/* Narrow phones clip a date and its picker side by side. */
-@media (max-width: 29.99rem) {
+/* A date and its picker need about 10rem, so go by the room there is. */
+@container (max-width: 21.99rem) {
   .fields > div:nth-child(-n + 2) {
     grid-column: 1 / -1;
   }
 }
 
-@media (min-width: 40rem) {
+@container (min-width: 42rem) {
   .fields {
     grid-template-columns: repeat(2, minmax(0, 1.2fr)) minmax(0, 0.8fr) minmax(0, 1.4fr);
   }
