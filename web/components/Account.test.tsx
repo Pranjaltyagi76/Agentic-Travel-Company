@@ -173,3 +173,23 @@ test("signed out, the account page offers sign-in", async () => {
     "/api/auth/login?next=%2Faccount",
   );
 });
+
+test("when an admin has stopped planning, it says so without naming a time", async () => {
+  me = signedIn({ paused: true, stopped: true });
+  withAccount(<RequestForm />);
+  expect(await screen.findByText(/paused for everyone at the moment/)).toBeTruthy();
+  await typeTrip();
+  expect(screen.getByRole("alert").textContent).toMatch(/Try again later/);
+  expect(calls.filter(({ method }) => method === "POST")).toEqual([]);
+});
+
+test("only admins get a link to the admin page", async () => {
+  me = { ...signedIn(), admin: true };
+  withAccount(<AccountScreen />);
+  expect((await screen.findByRole("link", { name: "See how it’s doing" })).getAttribute("href")).toBe("/admin");
+  cleanup();
+  me = signedIn();
+  withAccount(<AccountScreen />);
+  await screen.findByRole("heading", { name: "Today" });
+  expect(screen.queryByRole("link", { name: "See how it’s doing" })).toBeNull();
+});

@@ -1,6 +1,6 @@
 import { tripDates } from "./costs";
 import { DEFAULT_PASSPORT } from "./countries";
-import type { Requirements } from "./types";
+import type { Limits, Requirements } from "./types";
 
 const rupees = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -71,7 +71,11 @@ export function resetTime(iso?: string) {
   return Number.isNaN(date.getTime()) ? "tomorrow" : `${indiaTime.format(date)} India time`;
 }
 
-/** What to tell someone a daily limit stopped. */
+/** Why this person can't start a trip now, if they can't. */
+export const tripLimit = ({ stopped, paused, trips_left }: Limits) =>
+  stopped ? "stopped" : paused ? "everyone" : trips_left ? undefined : "trips";
+
+/** What to tell someone a daily limit, or an admin, stopped. */
 export function limitMessage(limit: string | undefined, resetsAt?: string) {
   const when = resetTime(resetsAt);
   switch (limit) {
@@ -79,6 +83,8 @@ export function limitMessage(limit: string | undefined, resetsAt?: string) {
       return `You’ve used all of today’s new trips. You can plan more after ${when}.`;
     case "changes":
       return `You’ve used all of today’s changes. You can ask for more after ${when}, or approve the plan as it is.`;
+    case "stopped":
+      return "Planning is paused for everyone at the moment. Try again later; your trips are safe.";
     default:
       return `Planning is paused for everyone until ${when}: today’s free AI allowance is used up.`;
   }

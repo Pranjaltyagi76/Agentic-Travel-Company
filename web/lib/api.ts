@@ -1,5 +1,5 @@
 import { changes, forgetPlan, savedCopy } from "./offline";
-import type { AgentEvent, Booking, BookingKind, Bookings, Day, Group, Limit, MapData, Me, NewExpense, PackingItem, Photo, Plan, Run, RunStatus, SavedTrip } from "./types";
+import type { AgentEvent, Booking, BookingKind, Bookings, Day, Group, Limit, MapData, Me, NewExpense, Overview, PackingItem, Photo, Plan, Run, RunStatus, SavedTrip } from "./types";
 
 /**
  * The server answered, but refused. `status` is the HTTP status code; a 429
@@ -51,6 +51,12 @@ export const loginUrl = (next: string) => `/api/auth/login?next=${encodeURICompo
 export const signOut = () => request<void>("/auth/logout", { body: {} });
 
 export const deleteAccount = () => request<void>("/me", { method: "DELETE" });
+
+export const getOverview = () => request<Overview>("/admin");
+
+/** Stop all planning, or allow it again. */
+export const stopPlanning = (stopped: boolean) =>
+  request<{ stopped: boolean }>("/admin/planning", { method: "PUT", body: { stopped } });
 
 type Status = { run_id: string; status: RunStatus };
 

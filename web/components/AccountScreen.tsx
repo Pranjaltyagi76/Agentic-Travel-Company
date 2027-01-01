@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useAccount } from "@/lib/account";
 import { deleteAccount, loginUrl, signOut } from "@/lib/api";
-import { resetTime } from "@/lib/format";
+import { limitMessage, resetTime } from "@/lib/format";
 import { stopPush } from "@/lib/push";
 
 import styles from "./AccountScreen.module.css";
@@ -105,10 +106,7 @@ export function AccountScreen() {
       <section className={styles.section} aria-labelledby="today">
         <h2 id="today">Today</h2>
         {limits.paused ? (
-          <p>
-            Planning is paused for everyone until {resetTime(limits.resets_at)}: today’s free AI
-            allowance is used up.
-          </p>
+          <p>{limitMessage(limits.stopped ? "stopped" : "everyone", limits.resets_at)}</p>
         ) : (
           <ul className={styles.limits}>
             <li>
@@ -119,8 +117,17 @@ export function AccountScreen() {
             </li>
           </ul>
         )}
-        <p className={styles.quiet}>These start again at {resetTime(limits.resets_at)} every day.</p>
+        {!limits.stopped && (
+          <p className={styles.quiet}>These start again at {resetTime(limits.resets_at)} every day.</p>
+        )}
       </section>
+
+      {state.me.admin && (
+        <section className={styles.section} aria-labelledby="admin">
+          <h2 id="admin">You run this site</h2>
+          <Link href="/admin">See how it’s doing</Link>
+        </section>
+      )}
 
       <section className={styles.section} aria-labelledby="leave">
         <h2 id="leave">Sign out or delete</h2>

@@ -62,6 +62,7 @@ const runs = new Map([
   })],
   [id(6), makeRun({ plan: PROBLEMS })],
   [id(7), makeRun({ events: stuck(PLANNING) })],
+  [id("a"), makeRun({ events: stuck(PLANNING), ahead: 2 })],
   [id(8), makeRun({ changes: 1, events: [...past(PLANNING), ...past(revision("Make it 4 days"), 90_000)] })],
 ]);
 const trips = new Map([
@@ -120,6 +121,7 @@ function changeGroup(tripId, method, action, item, body) {
 const STATES = [
   ["/live", "Watch a new plan being made"],
   [`${SITE}/plan/${id(7)}`, "Just started (frozen)"],
+  [`${SITE}/plan/${id("a")}`, "Waiting in line (frozen)"],
   [`${SITE}/plan/${id(1)}`, "Halfway through planning (frozen)"],
   [`${SITE}/plan/${id(2)}`, "Ready to review"],
   [`${SITE}/plan/${id(3)}`, "Halfway through a change (frozen)"],
@@ -132,6 +134,7 @@ const STATES = [
   [`${SITE}/trip/${id(9)}?join=sample`, "An invite to someone else’s trip"],
   [`${SITE}/`, "Home"],
   [`${SITE}/account`, "Account"],
+  [`${SITE}/admin`, "Admin page"],
 ];
 
 const happened = (run) => {
@@ -189,6 +192,40 @@ const limits = {
   resets_at: new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString(),
 };
 
+/** As in backend/admin.py. */
+function overview() {
+  const now = Date.now() / 1000;
+  const calls = [64, 120, 88, 0, 32, 168, 96, 40, 24, 8, 0, 72, 56, 16];
+  return {
+    stopped: !!limits.stopped, ai_limit: 270, resets_at: limits.resets_at, backup: true,
+    days: calls.map((ai_calls, ago) => ({
+      day: new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10),
+      people: Math.ceil(ai_calls / 20), trips: Math.floor(ai_calls / 10), changes: Math.floor(ai_calls / 30), ai_calls,
+    })),
+    models: [
+      { model: "groq/openai/gpt-oss-120b", calls: 36, failed: 2, tokens: 61200 },
+      { model: "groq/openai/gpt-oss-20b", calls: 30, failed: 0, tokens: 48100 },
+      { model: "cloudflare/openai/gpt-oss-120b", calls: 2, failed: 0, tokens: 3900 },
+    ],
+    queue: { working: 2, waiting: 1, at_once: 2 },
+    plans: {
+      asked: 42, failed: 2, typical_seconds: 84,
+      latest: [
+        { status: "running", error: "", asked_at: now - 20, waited: null, took: null },
+        { status: "awaiting_review", error: "", asked_at: now - 400, waited: 0, took: 81 },
+        { status: "failed", error: "The AI service has reached its usage limit. Please try again later.", asked_at: now - 9000, waited: 65, took: 140 },
+        { status: "approved", error: "", asked_at: now - 90000, waited: 1, took: 76 },
+      ],
+    },
+    problems: [
+      { source: "run_service", message: "Run … failed (RateLimitError)", level: "error", times: 1, last_at: now - 8900 },
+      { source: "geocoding", message: "Place lookup failed: ReadTimeout", level: "warning", times: 7, last_at: now - 30000 },
+    ],
+    people: 23, trips: 31,
+    storage: { database: 61_000_000, database_limit: 1024 ** 3, photos: 54, photo_bytes: 11_200_000, photo_limit: 150 * 1024 ** 2 },
+  };
+}
+
 function start(query, details = {}) {
   const runId = randomUUID().replaceAll("-", "");
   runs.set(runId, makeRun({ query, details, events: live(PLANNING) }));
@@ -233,7 +270,7 @@ function stream(request, response, run, after) {
   };
   const timer = setInterval(send, TICK_MS);
   response.on("close", () => clearInterval(timer));
-  response.write(": hello\n\n");
+  response.write(run.ahead === undefined ? ": hello\n\n" : `event: queue\ndata: ${JSON.stringify({ ahead: run.ahead })}\n\n`);
 }
 
 async function handle(request, response) {
@@ -264,6 +301,7 @@ async function handle(request, response) {
       trips_per_day: 3,
       user: signedIn ? user : null,
       limits: signedIn ? limits : null,
+      admin: signedIn,
     });
   }
   if (route === "GET /api/auth/login") {
@@ -336,6 +374,12 @@ async function handle(request, response) {
 
   if (!signedIn) return reply(401, { detail: "Sign in to continue" });
 
+  if (route === "GET /api/admin") return reply(200, overview());
+  if (route === "PUT /api/admin/planning") {
+    const { stopped } = await bodyOf(request);
+    Object.assign(limits, { stopped, paused: stopped });
+    return reply(200, { stopped });
+  }
   if (route === "GET /api/push-key") {
     const { publicKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
     return reply(200, { key: Buffer.from(await crypto.subtle.exportKey("raw", publicKey)).toString("base64url") });

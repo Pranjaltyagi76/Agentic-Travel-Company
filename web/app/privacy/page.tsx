@@ -29,12 +29,13 @@ export default function Privacy() {
         <li>Photos you add to a trip, for you and its group. We keep a smaller copy without the place and time stored inside the photo.</li>
         <li>If you turn on trip reminders: the address your browser gives us for sending you notifications.</li>
         <li>How many trips and changes you’ve used today, for the daily limits.</li>
+        <li>How often something goes wrong on the site, and how much AI is used. These are counts, without who or which trip.</li>
       </ul>
 
       <h2>Who else sees it</h2>
       <p>
         To make a plan, the details of your trip go to the services that do the
-        work: Groq (the AI that writes the plan), Tavily (web search for
+        work: Groq, and when it’s busy Cloudflare (the AI that writes the plan), Tavily (web search for
         flights, hotels and offers), Open-Meteo and OpenWeather (weather) and OpenStreetMap’s
         Nominatim (places on the map). We don’t send them your name or email.
         Links to Google Flights, Booking.com and Google Maps carry your
@@ -74,7 +75,7 @@ export default function Privacy() {
       <h2>How long we keep it</h2>
       <p>
         Plans are deleted 30 days after you ask for them. Saved trips stay until
-        you delete them. Daily usage counts are deleted after 30 days.
+        you delete them. Daily usage counts and the record of what went wrong are deleted after 30 days.
       </p>
 
       <h2>Deleting your data</h2>

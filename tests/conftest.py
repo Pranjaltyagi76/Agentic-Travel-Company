@@ -111,8 +111,11 @@ def site(db, stub_agents, monkeypatch):
     limits = Limits(db, trips=50, changes=50, daily_calls=10_000)
     trips = TripStore(db)
     service = RunService(db, travel_graph)
+    # Plans start when a test opens their stream, not by themselves.
+    jobs = SimpleNamespace(woken=0)
+    jobs.wake = lambda: setattr(jobs, "woken", jobs.woken + 1)
     app = main.create_app(
-        service, trips, db, GOOGLE, accounts, limits)
+        service, trips, db, GOOGLE, accounts, limits, jobs)
 
     def browser(google_id=None):
         client = TestClient(app)
@@ -123,7 +126,7 @@ def site(db, stub_agents, monkeypatch):
         return client
 
     return SimpleNamespace(app=app, accounts=accounts, limits=limits,
-                           service=service, trips=trips, browser=browser)
+                           service=service, trips=trips, jobs=jobs, browser=browser)
 
 
 @pytest.fixture

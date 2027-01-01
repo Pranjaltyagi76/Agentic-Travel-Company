@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { restoreDraft, saveDraft, signIn, useAccount } from "@/lib/account";
 import { ApiError, createRun } from "@/lib/api";
 import { filledIn, NO_DETAILS, problemWith, type Details } from "@/lib/details";
-import { limitMessage, resetTime } from "@/lib/format";
+import { limitMessage, resetTime, tripLimit } from "@/lib/format";
 import type { Me } from "@/lib/types";
 
 import { Button } from "./Button";
@@ -28,7 +28,8 @@ function allowance(me: Me) {
       ? `You’ll sign in with Google first. Everyone can plan ${plural(me.trips_per_day, "trip", "trips")} a day.`
       : "";
   }
-  if (limits.paused || !limits.trips_left) return limitMessage(limits.paused ? "everyone" : "trips", limits.resets_at);
+  const limit = tripLimit(limits);
+  if (limit) return limitMessage(limit, limits.resets_at);
   return `You have ${plural(limits.trips_left, "trip", "trips")} left today. More from ${resetTime(limits.resets_at)}.`;
 }
 
@@ -89,8 +90,9 @@ export function RequestForm({ signin }: { signin?: string }) {
       else setError("Sign-in isn’t available right now, so we can’t start a plan. Try again later.");
       return;
     }
-    if (me?.limits && (me.limits.paused || !me.limits.trips_left)) {
-      setError(limitMessage(me.limits.paused ? "everyone" : "trips", me.limits.resets_at));
+    const limit = me?.limits && tripLimit(me.limits);
+    if (limit) {
+      setError(limitMessage(limit, me.limits?.resets_at));
       return;
     }
     setError("");

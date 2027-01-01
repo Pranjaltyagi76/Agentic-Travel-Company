@@ -348,3 +348,17 @@ test("a replay that can't be loaded can be tried again", async () => {
   FakeEventSource.last.end();
   expect(await screen.findByText(/didn’t keep a record/)).toBeTruthy();
 });
+
+test("says how many plans are ahead until this one starts", async () => {
+  run = { ...run, status: "running", plan: {} };
+  render(<PlanScreen id={ID} />);
+  await waitFor(() => expect(FakeEventSource.opened).toHaveLength(1));
+  const queue = (ahead: number | null) =>
+    act(() => void FakeEventSource.last.dispatchEvent(new MessageEvent("queue", { data: JSON.stringify({ ahead }) })));
+  queue(2);
+  expect(screen.getByText(/2 plans to start before yours/)).toBeTruthy();
+  queue(0);
+  expect(screen.getByText(/Yours is next/)).toBeTruthy();
+  queue(null);
+  expect(screen.queryByText(/Waiting in line/)).toBeNull();
+});

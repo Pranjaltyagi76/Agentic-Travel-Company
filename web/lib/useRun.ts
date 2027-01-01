@@ -16,6 +16,8 @@ type State = {
   /** What the agents did in this round, oldest first. */
   log: Entry[];
   reconnecting: boolean;
+  /** How many plans wait before this one; nothing once it has started. */
+  ahead?: number;
 };
 
 type Action =
@@ -24,6 +26,7 @@ type Action =
   | { type: "load_failed"; load: "missing" | "signed_out" | "unreachable" }
   | { type: "agent"; event: AgentEvent }
   | { type: "resumed"; revising: boolean }
+  | { type: "queue"; ahead?: number }
   | { type: "connection"; lost: boolean };
 
 export function reducer(state: State, action: Action): State {
@@ -39,6 +42,7 @@ export function reducer(state: State, action: Action): State {
       const plan = { ...state.run.plan, ...action.event.data };
       return {
         ...state,
+        ahead: undefined,
         agents: applyEvent(state.agents, action.event),
         log: addEntry(state.log, action.event, plan),
         run: { ...state.run, plan },
@@ -53,6 +57,8 @@ export function reducer(state: State, action: Action): State {
         agents: action.revising ? { revision_agent: "started" } : state.agents,
         log: action.revising ? [] : state.log,
       };
+    case "queue":
+      return { ...state, ahead: action.ahead };
     case "connection":
       return { ...state, reconnecting: action.lost };
   }
@@ -102,6 +108,9 @@ export function useRun(id: string) {
       source.addEventListener("agent", (message) => {
         lastEvent.current = Number(message.lastEventId);
         dispatch({ type: "agent", event: JSON.parse(message.data) });
+      });
+      source.addEventListener("queue", (message) => {
+        dispatch({ type: "queue", ahead: JSON.parse(message.data).ahead ?? undefined });
       });
       source.addEventListener("end", () => {
         source.close();

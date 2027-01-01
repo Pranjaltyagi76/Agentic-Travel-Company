@@ -5,8 +5,12 @@ run. A worker thread takes a short lease on it, advances the graph and logs
 progress; the graph checkpoints every step. If the worker disappears, its
 lease expires and the next request for the run starts a worker that continues
 from the last checkpoint. Agents that had finished are not run again.
+
+Only a few runs are worked on at once, since they share the AI providers'
+limits per minute; the rest wait in line, oldest first (see backend/jobs.py).
 """
 
+import os
 import threading
 import time
 import uuid
@@ -30,6 +34,10 @@ RENEW_SECONDS = 10
 
 # How often one stretch of work may be cut off before the run counts as failed.
 MAX_ATTEMPTS = 5
+
+# Groq allows each model 8,000 tokens a minute and a plan uses about 16,000
+# over both, so more at a time would mostly wait for each other.
+PLANS_AT_ONCE = 2
 
 # The parts of the graph state that users may see. Everything else stays on
 # the server: destination_history and memory_summary quote other people's
@@ -96,9 +104,11 @@ def _error_message(exc):
 
 class RunService:
 
-    def __init__(self, db, graph):
+    def __init__(self, db, graph, at_once=None):
         self.store = RunStore(db)
         self._graph = graph
+        self.at_once = at_once or int(
+            os.getenv("PLANS_AT_ONCE") or PLANS_AT_ONCE)
 
     def plan(self, run_id):
         return public_plan(self._graph.get_state(run_config(run_id)).values)
@@ -110,16 +120,43 @@ class RunService:
             delete(run_id)
         self.store.delete(run_id)
 
+    def start_next(self):
+        """Start the runs first in line, if there is room for more."""
+        now = time.time()
+        line = self.store.unfinished()
+        waiting = [run.run_id for run in line if run.lease_until < now]
+        room = self.at_once - (len(line) - len(waiting))
+        # Two servers may do this together: both pick the same runs, and a
+        # lease goes to one of them.
+        for run_id in waiting[:max(room, 0)]:
+            self.ensure_running(run_id)
+
+    def ahead_of(self, run_id):
+        """How many runs wait before this one; None if it isn't waiting."""
+        now = time.time()
+        waiting = [run.run_id for run in self.store.unfinished()
+                   if run.lease_until < now]
+        return waiting.index(run_id) if run_id in waiting else None
+
     def ensure_running(self, run_id):
-        """Start a worker unless one is already on it; returns its thread."""
+        """Start a worker, without waiting in line, unless one is on it.
+
+        Returns its thread.
+        """
         owner = uuid.uuid4().hex
         if not self.store.acquire(run_id, owner, LEASE_SECONDS, MAX_ATTEMPTS):
             self.store.give_up(run_id, FAILED_MESSAGE, MAX_ATTEMPTS)
             return None
-        thread = threading.Thread(
-            target=_Worker(self.store, self._graph, run_id, owner).work,
-            daemon=True,
-        )
+        worker = _Worker(self.store, self._graph, run_id, owner)
+
+        def work():
+            worker.work()
+            try:
+                self.start_next()
+            except Exception as exc:
+                logger.warning("Could not start the next plan: %s", exc)
+
+        thread = threading.Thread(target=work, daemon=True)
         thread.start()
         return thread
 

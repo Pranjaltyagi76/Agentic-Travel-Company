@@ -187,16 +187,18 @@ export type Run = {
   plan: Plan;
 };
 
-/** Which daily limit stopped something: the person's own, or everyone's. */
-export type Limit = "trips" | "changes" | "everyone";
+/** What stopped something: the person's own daily limit, everyone's, or an admin. */
+export type Limit = "trips" | "changes" | "everyone" | "stopped";
 
 export type Limits = {
   trips_left: number;
   changes_left: number;
   trips_per_day: number;
   changes_per_day: number;
-  /** New trips are paused for everyone: today's free AI quota is nearly used. */
+  /** New trips are paused for everyone: today's free AI quota is nearly used, or
+      an admin stopped planning. */
   paused: boolean;
+  stopped?: boolean;
   resets_at: string;
 };
 
@@ -205,6 +207,33 @@ export type Me = {
   trips_per_day: number;
   user: { name: string; email: string } | null;
   limits: Limits | null;
+  /** Whether they may open the admin page. */
+  admin?: boolean;
+};
+
+/** How the site is doing (backend/admin.py). Times are seconds since 1970. */
+export type Overview = {
+  stopped: boolean;
+  ai_limit: number;
+  resets_at: string;
+  /** Newest first; the first is today. */
+  days: { day: string; people: number; trips: number; changes: number; ai_calls: number }[];
+  /** Today's AI calls, by "provider/model". */
+  models: { model: string; calls: number; failed: number; tokens: number }[];
+  /** Whether the second AI provider is set up. */
+  backup: boolean;
+  queue: { working: number; waiting: number; at_once: number };
+  /** The last 7 days. */
+  plans: {
+    asked: number;
+    failed: number;
+    typical_seconds: number | null;
+    latest: { status: RunStatus; error: string; asked_at: number; waited: number | null; took: number | null }[];
+  };
+  problems: { source: string; message: string; level: "warning" | "error"; times: number; last_at: number }[];
+  people: number;
+  trips: number;
+  storage: { database: number; database_limit: number; photos: number; photo_bytes: number; photo_limit: number };
 };
 
 export type AgentEvent = {

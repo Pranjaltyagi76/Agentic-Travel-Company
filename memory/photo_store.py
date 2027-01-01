@@ -53,6 +53,12 @@ class PhotoStore:
                 (trip_id,))
         ]
 
+    def total(self):
+        """How many photos there are, and their bytes."""
+        count, size = self._db.query(
+            "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM trip_photos")[0]
+        return count, int(size)
+
     def check_room(self, trip_id):
         here, total = self._db.query(
             "SELECT COALESCE(SUM(CASE WHEN trip_id = ? THEN 1 ELSE 0 END), 0), "

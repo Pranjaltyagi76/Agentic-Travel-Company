@@ -16,6 +16,8 @@ from langchain_core.callbacks import BaseCallbackHandler
 PRICES_USD_PER_1M = {
     "openai/gpt-oss-120b": (0.33, 0.71),
     "openai/gpt-oss-20b": (0.17, 0.36),
+    "@cf/openai/gpt-oss-120b": (0.35, 0.75),
+    "@cf/openai/gpt-oss-20b": (0.20, 0.30),
 }
 
 # Unknown models are costed at the higher rate rather than shown as free.
@@ -63,6 +65,27 @@ class UsageTracker(BaseCallbackHandler):
                 "total_tokens": self.total_tokens,
                 "estimated_cost_usd": self.estimated_cost_usd(),
             }
+
+
+# Called with (model, whether it worked, tokens) after every AI call.
+call_listeners = []
+
+
+class ModelMeter(BaseCallbackHandler):
+    """Attached to one model, to tell providers apart and notice failures."""
+
+    def __init__(self, model):
+        self.model = model
+
+    def _tell(self, ok, tokens):
+        for listener in call_listeners:
+            listener(self.model, ok, tokens)
+
+    def on_llm_end(self, response, **kwargs):
+        self._tell(True, sum(_extract_tokens(response)))
+
+    def on_llm_error(self, error, **kwargs):
+        self._tell(False, 0)
 
 
 def _extract_tokens(response):

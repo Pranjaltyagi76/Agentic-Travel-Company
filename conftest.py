@@ -23,6 +23,8 @@ os.environ.setdefault("GROQ_API_KEY", "test-dummy-groq-key")
 os.environ.setdefault("TAVILY_API_KEY", "test-dummy-tavily-key")
 os.environ.setdefault("OPENWEATHER_API_KEY", "test-dummy-weather-key")
 os.environ["DATABASE_URL"] = ""
+for name in ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "ADMIN_EMAILS"):
+    os.environ[name] = ""
 os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="travel-tests-")
 
 

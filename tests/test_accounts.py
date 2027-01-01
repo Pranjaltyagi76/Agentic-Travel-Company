@@ -59,7 +59,7 @@ def test_signing_in_with_google(site, monkeypatch):
     browser = site.browser()
     assert browser.get("/api/me").json() == {
         "signin_available": True, "trips_per_day": 50,
-        "user": None, "limits": None}
+        "user": None, "limits": None, "admin": False}
 
     response, query = begin_login(browser)
     assert response.headers["location"].startswith(

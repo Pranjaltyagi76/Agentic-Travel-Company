@@ -15,6 +15,7 @@ hex, so don't log them.
 
 import asyncio
 import json
+import logging
 import os
 import secrets
 import time
@@ -29,11 +30,14 @@ from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
 
 from agents.revision_agent import MAX_REVISIONS
+from backend.admin import is_admin, overview
 from backend.accounts import (
     LOGIN_COOKIE, LOGIN_SECONDS, SESSION_COOKIE, SESSION_SECONDS,
     AccountStore, GoogleConfig, SignInFailed, User, google_identity,
     google_login_url)
+from backend.jobs import Jobs
 from backend.limits import LimitReached, Limits
+from backend.monitor import Monitor
 from backend.photos import MAX_UPLOAD, BadPhoto, shrink
 from backend.places import locate_plan
 from backend.reminders import (
@@ -44,6 +48,7 @@ from backend.trip_edits import (
     CantEdit, Choice, DayPlan, PackingList, choose, edit_day)
 from backend.trip_group import Expense, Joining, NewInvite, Vote
 from config.logging_config import get_logger
+from config.metrics import call_listeners
 from memory.company_memory import add_trip_memory, forget_user
 from memory.group_store import GroupFull
 from memory.photo_store import NoRoom
@@ -70,6 +75,7 @@ LIMIT_MESSAGES = {
     "changes": "You've reached today's limit of changes.",
     "everyone": "Planning is paused for everyone until tomorrow: today's "
                 "free AI quota is used up.",
+    "stopped": "Planning is paused for everyone at the moment.",
 }
 
 
@@ -99,6 +105,10 @@ class Booking(BaseModel):
     paid: Annotated[int, Field(gt=0, le=100_000_000)]
 
 
+class Planning(BaseModel):
+    stopped: bool
+
+
 class NewTrip(BaseModel):
     run_id: Annotated[str, StringConstraints(pattern="^[0-9a-f]{32}$")]
 
@@ -108,10 +118,13 @@ def _sse(event, data, event_id=None):
     return f"{prefix}event: {event}\ndata: {data}\n\n"
 
 
-def create_app(service, trips, db, google=None, accounts=None, limits=None):
+def create_app(service, trips, db, google=None, accounts=None, limits=None,
+               jobs=None, monitor=None):
     google = google or GoogleConfig.from_env()
     accounts = accounts or AccountStore(db)
     limits = limits or Limits(db)
+    jobs = jobs or Jobs(service, db, google.public_url)
+    monitor = monitor or Monitor(db)
 
     app = FastAPI(
         title="AI Travel Company API",
@@ -125,7 +138,13 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         if (request.method not in ("GET", "HEAD", "OPTIONS")
                 and origin and origin != google.public_url):
             return JSONResponse({"detail": "Requests must come from the site"}, 403)
-        return await call_next(request)
+        try:
+            return await call_next(request)
+        except Exception:
+            # Named by its pattern, as the address itself can hold an id.
+            route = getattr(request.scope.get("route"), "path", "a request")
+            logger.exception(f"{request.method} {route} failed")
+            raise
 
     @app.exception_handler(LimitReached)
     def limit_reached(request, exc):
@@ -144,6 +163,10 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         return user
 
     Me = Annotated[User, Depends(signed_in)]
+
+    def only_admin(user: Me):
+        if not is_admin(user):
+            raise HTTPException(404, "Not found")
 
     @app.exception_handler(RequestValidationError)
     def invalid_request(request, exc):
@@ -275,6 +298,7 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             "trips_per_day": limits.trips,
             "user": user and {"name": user.name, "email": user.email},
             "limits": user and limits.status(user.user_id),
+            "admin": is_admin(user),
         }
 
     @app.delete("/api/me", status_code=204)
@@ -293,10 +317,11 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
 
     @app.post("/api/runs", status_code=201)
     def create_run(body: NewRun, user: Me):
-        """Record a trip request. Opening its stream starts the agents."""
+        """Record a trip request, which waits in line for the agents."""
         limits.spend(user.user_id, "trip")
         run_id = service.store.create(
             body.query, user.user_id, body.details.requirements())
+        jobs.wake()
         return {"run_id": run_id, "status": RUNNING}
 
     @app.get("/api/runs/{run_id}")
@@ -327,7 +352,10 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         after: Annotated[int, Query(ge=0)] = 0,
         last_event_id: Annotated[int, Header(ge=0)] = 0,
     ):
-        """Live progress as server-sent events; also does the planning.
+        """Live progress as server-sent events; also helps with the planning.
+
+        `queue` events say how many plans wait `ahead` of this one, or null
+        once it has started.
 
         `agent` events say which agent started or completed and when (`at`, in
         seconds since 1970), with its results and the `source` of its data.
@@ -342,6 +370,7 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         async def events():
             seen = max(after, last_event_id)
             started = last_sent = time.monotonic()
+            told = None
 
             while time.monotonic() - started < MAX_STREAM_SECONDS:
                 # Read the run before its events: once it has settled, no
@@ -360,7 +389,13 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
                     return
 
                 if run.lease_until < time.time():
-                    await run_in_threadpool(service.ensure_running, run_id)
+                    await run_in_threadpool(service.start_next)
+                    ahead = await run_in_threadpool(service.ahead_of, run_id)
+                else:
+                    ahead = None
+                if ahead != told:
+                    told = ahead
+                    yield _sse("queue", json.dumps({"ahead": ahead}))
 
                 if time.monotonic() - last_sent > PING_SECONDS:
                     # Keeps proxies from closing a quiet connection.
@@ -408,6 +443,8 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             worker = service.ensure_running(run_id)
             if worker:
                 worker.join(timeout=30)
+        else:
+            jobs.wake()
         return {"run_id": run_id, "status": find_run(run_id, user).status}
 
     @app.post("/api/runs/{run_id}/retry")
@@ -419,6 +456,7 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         if not service.store.retry(run_id):
             limits.refund(user.user_id, "retry")
             raise HTTPException(409, "Only a failed run can be retried")
+        jobs.wake()
         return {"run_id": run_id, "status": RUNNING}
 
     @app.get("/api/runs/{run_id}/pdf")
@@ -695,13 +733,30 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         if not trips.delete_trip(trip_id, user.user_id):
             raise HTTPException(404, "Saved trip not found")
 
-    # ── Housekeeping ──────────────────────────────────────────────────────
+    # ── Running the site ──────────────────────────────────────────────────
+
+    @app.get("/api/admin", dependencies=[Depends(only_admin)])
+    def admin():
+        """How the site is doing. Holds no names and no trips."""
+        return overview(db, service, trips, limits, monitor)
+
+    @app.put("/api/admin/planning", dependencies=[Depends(only_admin)])
+    def stop_planning(body: Planning):
+        """Stop new AI work for everyone, or allow it again."""
+        limits.set_stopped(body.stopped)
+        return {"stopped": body.stopped}
 
     def only_cron(request: Request):
         secret = os.getenv("CRON_SECRET") or ""
         sent = request.headers.get("authorization") or ""
         if not secret or not secrets.compare_digest(sent, f"Bearer {secret}"):
             raise HTTPException(401, "Not allowed")
+
+    @app.post("/api/jobs/work", include_in_schema=False, status_code=204,
+              dependencies=[Depends(only_cron)])
+    def work():
+        """The site calls this itself to keep the line of plans moving."""
+        jobs.work()
 
     @app.get("/api/cron/reminders", include_in_schema=False,
              dependencies=[Depends(only_cron)])
@@ -724,7 +779,9 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             "usage_days": limits.prune(),
             "cache": purge_cache(),
             "photo_days": trips.photos.prune(),
+            "monitoring": monitor.prune(),
         }
+        jobs.wake()   # In case a plan was left behind.
         logger.info("Cleanup removed %s", removed)
         return removed
 
@@ -748,7 +805,11 @@ def _default_app():
     from memory.trip_store import trip_store
 
     db = open_database(RUNS_DB)
-    return create_app(RunService(db, travel_graph), trip_store, db)
+    monitor = Monitor(db)
+    logging.getLogger("travel").addHandler(monitor)
+    call_listeners.append(monitor.ai_call)
+    return create_app(
+        RunService(db, travel_graph), trip_store, db, monitor=monitor)
 
 
 app = _default_app()

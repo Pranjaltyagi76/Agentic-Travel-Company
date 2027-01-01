@@ -51,6 +51,9 @@ class TripStore:
         self.photos = PhotoStore(db)
         self.reminders = ReminderStore(db)
 
+    def count(self):
+        return self._db.query("SELECT COUNT(*) FROM saved_trips")[0][0]
+
     def can_join_in(self, trip_id, user_id):
         """Whether someone is going: the trip's owner or in its group."""
         return (self.owns(trip_id, user_id)

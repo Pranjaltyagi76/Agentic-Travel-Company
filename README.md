@@ -61,6 +61,7 @@ Built, hardened, and covered by **234 automated tests** with CI, and runs entire
 | 🧾 **Booking tracker** | Mark what you booked and what you paid, and the trip cost updates; only you can see it |
 | ✏️ **Edit it yourself** | Change any day or pick another flight or hotel after approving; no AI, so no limits |
 | 👥 **Group trips** | Invite people by link to vote on flights and hotels and split costs, with who owes whom worked out |
+| 🚦 **Built to be shared** | Plans wait in line when it is busy, a second free AI provider steps in, and an admin page shows problems, quota and storage |
 | 📱 **On the trip** | Install it like an app, open plans without internet, get reminders as notifications and keep trip photos |
 | 🧳 **Packing list, calendar & directions** | A checklist started from the plan, an .ics file with each day, and each day's route on Google Maps |
 | 🍽️ **Follows your preferences** | Food preferences reach every meal, and the reviewer checks each day against what you asked for |
@@ -152,7 +153,10 @@ Fill in `.env` (free tiers available for all):
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in on the website | For the website |
 | `DATABASE_URL` | Neon Postgres connection string | For deployment |
 | `PUBLIC_URL` | The website's address (default `http://localhost:3000`; on Vercel, the production address) | Optional |
-| `CRON_SECRET` | Protects the daily clean-up job | For deployment |
+| `CRON_SECRET` | Protects the daily jobs and the one that makes plans | For deployment |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Second AI provider, for when Groq is busy or used up | Optional |
+| `ADMIN_EMAILS` | Google addresses that may open `/admin`, separated by commas | Optional |
+| `PLANS_AT_ONCE` | How many plans are made at the same time (default 2) | Optional |
 
 Open-Meteo and ExchangeRate-API need no key. Open-Meteo's free service is for
 non-commercial sites only, and both ask for the credits in the website's footer.
@@ -175,6 +179,17 @@ npm run dev
 Sign in with Google, describe a trip, watch the agents work on it, then
 approve the plan or ask for changes. An approved plan can be saved to your
 trips, shared as a read-only link, or downloaded as a PDF.
+
+### 🔁 Second AI provider
+
+When Groq fails or its daily quota is used up, the same open models on
+[Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/) take
+over. Its free plan gives 10,000 neurons a day, roughly 20 trips, and refuses
+requests after that instead of charging. Cloudflare says it neither keeps nor
+trains on what it is sent. To add it, in the
+[Cloudflare dashboard](https://dash.cloudflare.com/) open *Workers AI*, choose
+*Use REST API*, create a Workers AI token, and put the account id and the token
+in `.env` as `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
 
 ### 🎨 Work on the website without keys
 
@@ -236,6 +251,7 @@ uvicorn backend.main:app --no-access-log
 | `/api/trips` | Save, list, share and delete trips; `/pdf` and `/map` work for them too |
 | `GET /api/auth/login`, `/api/auth/callback` | Sign in with Google; sets an `ait_session` cookie |
 | `POST /api/auth/logout` | Sign out |
+| `GET /api/admin` | How the site is doing, for `ADMIN_EMAILS`; `PUT /api/admin/planning` with `{"stopped": true}` pauses planning |
 | `GET /api/me` | Who is signed in and what they can still do today; `DELETE` deletes the account |
 
 Everything under `/api/runs` and listing or deleting trips needs a signed-in
@@ -247,12 +263,18 @@ the time, its results and where its data came from, then one `end` event. Close 
 connection or the server drops before that, reconnecting replays the missed
 events and continues from the last finished agent.
 
+**Waiting in line.** `PLANS_AT_ONCE` plans are made at a time, oldest first,
+as they share the AI providers' limits per minute. While a plan waits, its
+stream sends `queue` events with how many are `ahead`. Nobody has to keep a
+plan open: on Vercel, asking for one also calls `/api/jobs/work`, which works
+until the line is empty.
+
 **Daily limits.** Each person can start `TRIPS_PER_DAY` new trips (default 3)
 and ask for `CHANGES_PER_DAY` changes (default 10) a day. Everyone together
 can spend about `DAILY_AI_CALLS` AI calls (default 170, under Groq's free 100
-requests a day per model); when that runs low, new trips pause for everyone.
-Over a limit, the API answers 429 with `limit` (`trips`, `changes` or
-`everyone`) and `resets_at`. Days start at midnight UTC, 5:30 am in India.
+requests a day per model, or 270 with Cloudflare); when that runs low, new trips pause for everyone.
+Over a limit, the API answers 429 with `limit` (`trips`, `changes`,
+`everyone`, or `stopped` by an admin) and `resets_at`. Days start at midnight UTC, 5:30 am in India.
 
 ### ▲ Deploy to Vercel
 
@@ -295,6 +317,12 @@ in the database, so there is nothing to set up.
 Photos are kept in the database too, within limits set in
 `memory/photo_store.py`: Neon's free plan pauses the database, and so the whole
 site, once 5 GB has been read in a month.
+
+**Monitoring.** `/admin` shows problems from the last 7 days, today's AI calls by
+provider, the line, and how full the database is. It holds counts and fixed
+wording only, never names or trips. A GitHub Action
+(`.github/workflows/uptime.yml`) opens the live site every two hours, and
+GitHub emails you if that fails.
 
 On Vercel the backend writes only to `/tmp`, so it needs `DATABASE_URL` and
 won't start without it. Locally, without a database, everything lives in

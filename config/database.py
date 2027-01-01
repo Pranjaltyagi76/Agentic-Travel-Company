@@ -47,6 +47,11 @@ class SQLiteDatabase:
                 raise
             return count
 
+    def size(self):
+        """Bytes used."""
+        return self.query("SELECT page_count * page_size FROM "
+                          "pragma_page_count(), pragma_page_size()")[0][0]
+
     def setup(self, create):
         """Run `create(connection)`, which creates any missing tables."""
         with self._lock:
@@ -88,6 +93,10 @@ class PostgresDatabase:
     def execute(self, sql, params=()):
         with self.pool.connection() as conn:
             return conn.execute(sql.replace("?", "%s"), params).rowcount
+
+    def size(self):
+        """Bytes used."""
+        return self.query("SELECT pg_database_size(current_database())")[0][0]
 
     def setup(self, create):
         """Run `create(connection)`, which creates any missing tables.

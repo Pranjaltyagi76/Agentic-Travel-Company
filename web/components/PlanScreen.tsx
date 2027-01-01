@@ -20,7 +20,7 @@ import { Sign } from "./Sign";
 import { PlanSkeleton } from "./Skeleton";
 
 export function PlanScreen({ id }: { id: string }) {
-  const { load, run, agents, log, reconnecting, reload, refresh, look, resume } = useRun(id);
+  const { load, run, agents, log, reconnecting, ahead, reload, refresh, look, resume } = useRun(id);
   const wasRunning = useRef(false);
   const [announcement, setAnnouncement] = useState("");
   // Set once the user sends the agents back to work from this page.
@@ -113,6 +113,7 @@ export function PlanScreen({ id }: { id: string }) {
       plan={plan}
       asked={request}
       reconnecting={reconnecting}
+      ahead={ahead}
       focus={follow}
     />
   );

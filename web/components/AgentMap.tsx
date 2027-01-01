@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 import type { Entry } from "@/lib/activity";
 import { AGENTS } from "@/lib/agents";
+import { count } from "@/lib/format";
 import { headline, isRevision, stations, type Agents } from "@/lib/progress";
 import type { Plan } from "@/lib/types";
 
@@ -9,13 +10,15 @@ import { AgentBoard, Asked } from "./AgentBoard";
 import styles from "./AgentMap.module.css";
 
 /** The agents at work on this plan, live, with what each one did. */
-export function AgentMap({ agents, log, plan, asked, reconnecting, focus }: {
+export function AgentMap({ agents, log, plan, asked, reconnecting, ahead, focus }: {
   agents: Agents;
   log: Entry[];
   plan: Plan;
   /** The change they asked for, if we know its words. */
   asked?: string;
   reconnecting: boolean;
+  /** How many plans wait before this one, while it waits in line. */
+  ahead?: number;
   /** Move here, because the user just asked for this work. */
   focus: boolean;
 }) {
@@ -39,7 +42,15 @@ export function AgentMap({ agents, log, plan, asked, reconnecting, focus }: {
           {revising ? "Updating your plan" : "Planning your trip"}
         </h2>
         <p role="status" className={styles.now}>
-          {headline(all)} {revising ? `${done} finished.` : `${done} of ${total} finished.`}
+          {ahead !== undefined ? (
+            <>
+              Waiting in line. {ahead ? `${count(ahead, "plan")} to start before yours.` : "Yours is next."}
+            </>
+          ) : (
+            <>
+              {headline(all)} {revising ? `${done} finished.` : `${done} of ${total} finished.`}
+            </>
+          )}
         </p>
       </div>
 
@@ -57,8 +68,10 @@ export function AgentMap({ agents, log, plan, asked, reconnecting, focus }: {
       />
 
       <p className={styles.hint}>
-        This usually takes about a minute. You can leave and come back to this
-        address.
+        {ahead !== undefined
+          ? "The agents are busy with other trips. We’ll start yours as soon as they’re free."
+          : "This usually takes a minute or two."}{" "}
+        You can close this page and come back to this address: we’ll carry on.
       </p>
       {reconnecting && (
         <p role="status" className={styles.reconnecting}>

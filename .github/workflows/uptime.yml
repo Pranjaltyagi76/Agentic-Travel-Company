@@ -1,0 +1,26 @@
+# Checks the live site. GitHub emails whoever last changed this file when a
+# check fails. Kept to every two hours, as each one wakes the free database.
+name: Is the site up?
+
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    # Not in copies of the project.
+    if: github.repository == 'Pranjaltyagi76/Agentic-Travel-Company'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open the site and ask the backend how it is
+        run: |
+          for path in / /api/health; do
+            curl --fail --silent --show-error --output /dev/null --max-time 40 \
+              --retry 3 --retry-delay 20 --retry-all-errors \
+              "https://ai-travel-company-flame.vercel.app$path"
+            echo "$path is fine"
+          done

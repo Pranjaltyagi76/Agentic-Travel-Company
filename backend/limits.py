@@ -3,15 +3,23 @@
 Each person can start TRIPS_PER_DAY new trips and ask for changes
 CHANGES_PER_DAY times a day. Everyone together can spend about DAILY_AI_CALLS
 AI calls, an estimate kept under Groq's free tier of 100 requests a day for
-each of the two models. Days are UTC days: they start at 5:30 am in India.
+each of the two models, plus what Cloudflare adds when it is set up. An admin
+can also stop all planning. Days are UTC days: they start at 5:30 am in India.
 """
 
 import os
 from datetime import datetime, timedelta, timezone
 
+from config import cloudflare
+
 # AI calls each action costs, measured on real trips.
 COSTS = {"trip": 8, "change": 5, "retry": 4}
 EVERYONE = "*"
+
+GROQ_CALLS = 170
+# About 60 of Cloudflare's 10,000 free daily neurons go on a call, so this
+# leaves room for calls it takes over while Groq is only briefly busy.
+CLOUDFLARE_CALLS = 100
 
 
 def _env_int(name, default):
@@ -25,7 +33,7 @@ class LimitReached(Exception):
 
     def __init__(self, limit, resets_at):
         super().__init__(limit)
-        self.limit = limit          # "trips", "changes" or "everyone"
+        self.limit = limit          # "trips", "changes", "everyone" or "stopped"
         self.resets_at = resets_at
 
 
@@ -38,12 +46,44 @@ class Limits:
         self.changes = (changes if changes is not None
                         else _env_int("CHANGES_PER_DAY", 10))
         self.daily_calls = (daily_calls if daily_calls is not None
-                            else _env_int("DAILY_AI_CALLS", 170))
+                            else _env_int("DAILY_AI_CALLS", GROQ_CALLS + (
+                                CLOUDFLARE_CALLS if cloudflare.configured()
+                                else 0)))
         self._now = now
-        db.setup(lambda conn: conn.execute(
-            "CREATE TABLE IF NOT EXISTS usage_days ("
-            "day TEXT, user_id TEXT, trips INTEGER, changes INTEGER, "
-            "ai_calls INTEGER, PRIMARY KEY (day, user_id))"))
+
+        def create(conn):
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS usage_days ("
+                "day TEXT, user_id TEXT, trips INTEGER, changes INTEGER, "
+                "ai_calls INTEGER, PRIMARY KEY (day, user_id))")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS site_settings ("
+                "name TEXT PRIMARY KEY, value TEXT)")
+        db.setup(create)
+
+    def stopped(self):
+        """Whether an admin has stopped all planning."""
+        return self._db.query("SELECT value FROM site_settings "
+                              "WHERE name = 'stopped'") == [("yes",)]
+
+    def set_stopped(self, stopped):
+        self._db.execute(
+            "INSERT INTO site_settings (name, value) VALUES ('stopped', ?) "
+            "ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+            ("yes" if stopped else "",))
+
+    def days(self, count):
+        """What everyone did on each of the last `count` days, newest first."""
+        today = self._now().date()
+        days = [(today - timedelta(days=ago)).isoformat()
+                for ago in range(count)]
+        found = {row[0]: row[1:] for row in self._db.query(
+            "SELECT day, COUNT(CASE WHEN trips + changes > 0 THEN 1 END), "
+            "SUM(trips), SUM(changes), SUM(ai_calls) FROM usage_days "
+            "WHERE day >= ? GROUP BY day", (days[-1],))}
+        return [dict(zip(("day", "people", "trips", "changes", "ai_calls"),
+                         (day, *map(int, found.get(day, (0, 0, 0, 0))))))
+                for day in days]
 
     def _day(self):
         return self._now().date().isoformat()
@@ -79,6 +119,8 @@ class Limits:
 
     def spend(self, user_id, action):
         """Count an action against today's limits, or raise LimitReached."""
+        if self.stopped():
+            raise LimitReached("stopped", None)
         own = {"trip": ("trips", self.trips),
                "change": ("changes", self.changes)}.get(action)
         if own and not self._take(user_id, own[0], 1, own[1]):
@@ -103,11 +145,13 @@ class Limits:
     def status(self, user_id):
         trips, changes, _ = self._used(user_id)
         calls = self._used(EVERYONE)[2]
+        stopped = self.stopped()
         return {
             "trips_left": max(self.trips - trips, 0),
             "changes_left": max(self.changes - changes, 0),
             "trips_per_day": self.trips,
             "changes_per_day": self.changes,
-            "paused": calls + COSTS["trip"] > self.daily_calls,
+            "paused": stopped or calls + COSTS["trip"] > self.daily_calls,
+            "stopped": stopped,
             "resets_at": self.resets_at(),
         }
