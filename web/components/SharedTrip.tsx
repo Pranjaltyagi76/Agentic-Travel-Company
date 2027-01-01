@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ApiError, getTrip } from "@/lib/api";
 import { tripFacts, tripTitle } from "@/lib/format";
-import type { Plan } from "@/lib/types";
+import type { Bookings, Plan } from "@/lib/types";
 
 import { Button } from "./Button";
 import { Notice } from "./Notice";
@@ -19,16 +19,16 @@ type Load =
   | { state: "loading" }
   | { state: "missing" }
   | { state: "unreachable" }
-  | { state: "ready"; plan: Plan };
+  | { state: "ready"; plan: Plan; mine: boolean; bookings: Bookings };
 
-/** A saved trip, read-only: what someone sees when it's shared with them. */
+/** A saved trip, read-only for everyone but its owner, who can note bookings. */
 export function SharedTrip({ id }: { id: string }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
 
   // Only sets state once the answer arrives, so it can run from an effect.
   const fetchTrip = useCallback(() => {
     getTrip(id).then(
-      ({ plan }) => setLoad({ state: "ready", plan }),
+      ({ plan, mine = false, bookings = {} }) => setLoad({ state: "ready", plan, mine, bookings }),
       (problem) =>
         setLoad({
           state: problem instanceof ApiError && problem.status < 500 ? "missing" : "unreachable",
@@ -81,16 +81,26 @@ export function SharedTrip({ id }: { id: string }) {
         )}
       </Sign>
       <div className={styles.columns}>
-        <PlanBody key="plan" plan={load.plan} mapSource={`/trips/${id}`} />
+        <PlanBody
+          key="plan"
+          plan={load.plan}
+          mapSource={`/trips/${id}`}
+          booking={load.mine ? {
+            bookings: load.bookings,
+            tripId: async () => id,
+            onChange: (bookings) => setLoad({ ...load, bookings }),
+          } : undefined}
+        />
         <aside key="aside">
           <section className={`${styles.sticky} ${styles.panel}`} aria-labelledby="shared">
-            <h2 id="shared">A shared plan</h2>
+            <h2 id="shared">{load.mine ? "Your saved trip" : "A shared plan"}</h2>
             <p>
-              Someone saved this trip plan and shared it with you. It won’t change.
-              Nothing has been booked, so check the prices before you book.
+              {load.mine
+                ? "People you share the link with see the plan, but not what you’ve booked or paid."
+                : "Someone saved this trip plan and shared it with you. Prices are estimates, so check them before you book."}
             </p>
             <TripActions tripId={id} title={title} />
-            <Link href="/">Plan your own trip</Link>
+            <Link href="/">{load.mine ? "Plan another trip" : "Plan your own trip"}</Link>
           </section>
         </aside>
       </div>

@@ -1,4 +1,4 @@
-import type { AgentEvent, Limit, MapData, Me, Plan, Run, RunStatus, SavedTrip } from "./types";
+import type { AgentEvent, Booking, BookingKind, Bookings, Limit, MapData, Me, Plan, Run, RunStatus, SavedTrip } from "./types";
 
 /**
  * The server answered, but refused. `status` is the HTTP status code; a 429
@@ -14,7 +14,7 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { method?: "POST" | "DELETE"; body?: unknown };
+type Options = { method?: "POST" | "PUT" | "DELETE"; body?: unknown };
 
 async function request<T>(path: string, options: Options = {}): Promise<T> {
   const { body } = options;
@@ -43,8 +43,9 @@ export const deleteAccount = () => request<void>("/me", { method: "DELETE" });
 
 type Status = { run_id: string; status: RunStatus };
 
-export const createRun = (query: string) =>
-  request<Status>("/runs", { body: { query } });
+/** `details` are the fields filled in beside the request. */
+export const createRun = (query: string, details: object = {}) =>
+  request<Status>("/runs", { body: { query, details } });
 
 export const getRun = (id: string) => request<Run>(`/runs/${id}`);
 
@@ -93,4 +94,10 @@ export const listTrips = () => request<SavedTrip[]>("/trips");
 export const deleteTrip = (id: string) => request<void>(`/trips/${id}`, { method: "DELETE" });
 
 export const getTrip = (id: string) =>
-  request<{ trip_id: string; plan: Plan }>(`/trips/${id}`);
+  request<{ trip_id: string; plan: Plan; mine?: boolean; bookings?: Bookings }>(`/trips/${id}`);
+
+export const book = (tripId: string, kind: BookingKind, booking: Booking) =>
+  request<Bookings>(`/trips/${tripId}/bookings/${kind}`, { method: "PUT", body: booking });
+
+export const unbook = (tripId: string, kind: BookingKind) =>
+  request<Bookings>(`/trips/${tripId}/bookings/${kind}`, { method: "DELETE" });

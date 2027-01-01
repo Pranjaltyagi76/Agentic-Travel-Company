@@ -5,11 +5,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { restoreDraft, saveDraft, signIn, useAccount } from "@/lib/account";
 import { ApiError, createRun } from "@/lib/api";
+import { filledIn, NO_DETAILS, problemWith, type Details } from "@/lib/details";
 import { limitMessage, resetTime } from "@/lib/format";
 import type { Me } from "@/lib/types";
 
 import { Button } from "./Button";
 import { ExampleTrips } from "./ExampleTrips";
+import { TripDetails } from "./TripDetails";
 import styles from "./RequestForm.module.css";
 
 // The API's own limits (NewRun in backend/main.py).
@@ -42,6 +44,8 @@ export function RequestForm({ signin }: { signin?: string }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
+  const [details, setDetails] = useState(NO_DETAILS);
+  const [problem, setProblem] = useState<{ field: keyof Details; message: string }>();
   const [error, setError] = useState(SIGN_IN_PROBLEMS[signin ?? ""] ?? "");
   const [busy, setBusy] = useState<string | false>(false);
   const [restored, setRestored] = useState(false);
@@ -50,15 +54,16 @@ export function RequestForm({ signin }: { signin?: string }) {
   // Back from signing in: put back what they typed.
   useEffect(() => {
     if (!known) return;
-    restoreDraft((draft) => {
+    restoreDraft((draft, kept) => {
       setQuery(draft);
+      setDetails(kept);
       setRestored(true);
       button.current?.focus();
     });
   }, [known]);
 
   function goSignIn() {
-    saveDraft(query);
+    saveDraft(query, details);
     setBusy("Taking you to Google…");
     signIn("/");
   }
@@ -70,6 +75,13 @@ export function RequestForm({ signin }: { signin?: string }) {
     if (query.trim().length < MIN_LENGTH) {
       setError("Tell us where you want to go.");
       field.current?.focus();
+      return;
+    }
+    const wrong = problemWith(details);
+    setProblem(wrong);
+    if (wrong) {
+      setError("");
+      document.getElementById(wrong.field)?.focus();
       return;
     }
     if (me && !me.user) {
@@ -84,18 +96,18 @@ export function RequestForm({ signin }: { signin?: string }) {
     setError("");
     setBusy("Starting your plan…");
     try {
-      const { run_id } = await createRun(query);
+      const { run_id } = await createRun(query, filledIn(details));
       void refresh(); // One trip fewer left today.
       router.push(`/plan/${run_id}`);
-    } catch (problem) {
-      const status = problem instanceof ApiError ? problem.status : 0;
+    } catch (failure) {
+      const status = failure instanceof ApiError ? failure.status : 0;
       if (status === 401) {
         goSignIn(); // The sign-in ran out.
         return;
       }
       setBusy(false);
       if (status === 429) {
-        setError(limitMessage((problem as ApiError).limit, (problem as ApiError).resetsAt));
+        setError(limitMessage((failure as ApiError).limit, (failure as ApiError).resetsAt));
         void refresh();
         return;
       }
@@ -113,8 +125,8 @@ export function RequestForm({ signin }: { signin?: string }) {
     <form onSubmit={submit} className={styles.form} noValidate>
       <label htmlFor="query">Describe your trip</label>
       <p id="query-hint" className={styles.hint}>
-        Say how long, how many people, your total budget and where you’re
-        starting from. If you leave out the start, we’ll assume Delhi.
+        Say where to, how long, your total budget and where you’re starting
+        from. If you leave out the start, we’ll assume Delhi.
       </p>
       <textarea
         id="query"
@@ -131,6 +143,14 @@ export function RequestForm({ signin }: { signin?: string }) {
           {error}
         </p>
       )}
+      <TripDetails
+        details={details}
+        problem={problem}
+        onChange={(change) => {
+          setDetails((before) => ({ ...before, ...change }));
+          setProblem(undefined);
+        }}
+      />
       <p role="status" className={styles.restored}>
         {restored && "You’re signed in. Check your trip, then plan it."}
       </p>

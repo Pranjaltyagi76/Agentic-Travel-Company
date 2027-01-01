@@ -32,6 +32,7 @@ class Run(NamedTuple):
     usage: dict
     lease_until: float
     user_id: str
+    details: dict
 
 
 class RunStore:
@@ -53,19 +54,25 @@ class RunStore:
                 "PRIMARY KEY (run_id, seq))"
             )
             add_column(conn, "runs", "user_id", "TEXT DEFAULT ''")
+            add_column(conn, "runs", "details_json", "TEXT DEFAULT '{}'")
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS runs_by_user ON runs (user_id)")
 
         db.setup(create)
 
-    def create(self, query, user_id=""):
-        """Record a new run for a user; only they can see it."""
+    def create(self, query, user_id="", details=None):
+        """Record a new run for a user; only they can see it.
+
+        `details` are requirements they filled in themselves.
+        """
         run_id = uuid.uuid4().hex
         self._db.execute(
             "INSERT INTO runs (run_id, created_at, query, status, error, "
             "attempts, decision_json, usage_json, lease_owner, lease_until, "
-            "user_id) VALUES (?, ?, ?, ?, '', 0, '{}', '{}', '', 0, ?)",
-            (run_id, time.time(), query, RUNNING, user_id),
+            "user_id, details_json) "
+            "VALUES (?, ?, ?, ?, '', 0, '{}', '{}', '', 0, ?, ?)",
+            (run_id, time.time(), query, RUNNING, user_id,
+             json.dumps(details or {})),
         )
         return run_id
 
@@ -86,14 +93,15 @@ class RunStore:
     def get(self, run_id):
         rows = self._db.query(
             "SELECT run_id, query, status, error, attempts, decision_json, "
-            "usage_json, lease_until, user_id FROM runs WHERE run_id = ?",
+            "usage_json, lease_until, user_id, details_json FROM runs "
+            "WHERE run_id = ?",
             (run_id,),
         )
         if not rows:
             return None
-        *head, decision, usage, lease_until, user_id = rows[0]
+        *head, decision, usage, lease_until, user_id, details = rows[0]
         return Run(*head, json.loads(decision), json.loads(usage),
-                   lease_until, user_id or "")
+                   lease_until, user_id or "", json.loads(details or "{}"))
 
     # ── User actions ──────────────────────────────────────────────────────
     # Each is one conditional UPDATE, so a double click or a second tab can't

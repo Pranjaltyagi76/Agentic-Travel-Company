@@ -166,7 +166,8 @@ class _Worker:
         graph_input = None
 
         if snapshot.created_at is None:
-            graph_input = initial_state(run.query, run.user_id)
+            graph_input = initial_state(
+                run.query, run.user_id, run.details)
         elif not snapshot.next:
             return APPROVED
         elif "human_agent" in snapshot.next and not state.get("human_decision"):

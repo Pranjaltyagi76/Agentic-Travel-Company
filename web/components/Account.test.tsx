@@ -65,9 +65,12 @@ test("signed out, planning goes through Google and keeps what was typed", async 
   withAccount(<RequestForm />);
   expect(await screen.findByText(/You’ll sign in with Google first. Everyone can plan 3 trips a day./))
     .toBeTruthy();
+  await userEvent.type(screen.getByLabelText("Travellers"), "3");
   await typeTrip();
   expect(signIn).toHaveBeenCalledWith("/");
-  expect(sessionStorage.getItem("ait.draft")).toBe("3 days in Goa");
+  expect(JSON.parse(sessionStorage.getItem("ait.draft")!)).toMatchObject({
+    query: "3 days in Goa", details: { travelers: "3" },
+  });
   expect(calls.map((c) => c.url)).toEqual(["/api/me"]);
 
   // Back from Google, signed in: the trip is still there, ready to send.
@@ -78,6 +81,7 @@ test("signed out, planning goes through Google and keeps what was typed", async 
   expect((screen.getByLabelText("Describe your trip") as HTMLTextAreaElement).value).toBe(
     "3 days in Goa",
   );
+  expect((screen.getByLabelText("Travellers") as HTMLInputElement).value).toBe("3");
   expect(document.activeElement?.textContent).toBe("Plan my trip");
   expect(screen.getByText(/You have 2 trips left today. More from 5:30 am India time./))
     .toBeTruthy();

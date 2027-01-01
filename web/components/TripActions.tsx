@@ -17,7 +17,9 @@ type Props =
   | { tripId: string; runId?: never; savedTripId?: never; title: string };
 
 export function TripActions({ runId, savedTripId, tripId: givenTrip, title }: Props) {
-  const [tripId, setTripId] = useState(() => givenTrip ?? savedTripId ?? undefined);
+  const [savedHere, setTripId] = useState<string>();
+  // Noting a booking saves the plan too, after this was first shown.
+  const tripId = givenTrip ?? savedTripId ?? savedHere;
   const [busy, setBusy] = useState<"save" | "share" | false>(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");

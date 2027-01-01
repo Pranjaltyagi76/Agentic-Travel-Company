@@ -30,6 +30,13 @@ class TripStore:
         # The plan a trip was saved from, so saving it twice keeps one copy.
         db.setup(lambda conn: add_column(
             conn, "saved_trips", "run_id", "TEXT DEFAULT ''"))
+        # What the owner booked and paid, kept apart from the plan because
+        # only they may see it: the plan is what a share link shows.
+        db.setup(lambda conn: conn.execute(
+            "CREATE TABLE IF NOT EXISTS trip_bookings ("
+            "trip_id TEXT, kind TEXT, name TEXT, paid BIGINT, "
+            "PRIMARY KEY (trip_id, kind))"
+        ))
 
     def save_trip(self, user_id, plan, run_id=""):
         """Persist a plan under user_id; return its share id.
@@ -62,7 +69,37 @@ class TripStore:
             (user_id, run_id))
         return rows[0][0] if rows else None
 
+    def owns(self, trip_id, user_id):
+        return bool(user_id) and bool(self._db.query(
+            "SELECT 1 FROM saved_trips WHERE trip_id = ? AND user_id = ?",
+            (trip_id, user_id)))
+
+    def bookings(self, trip_id):
+        """What was booked, by kind. Only for the trip's owner."""
+        return {
+            kind: {"name": name, "paid": paid}
+            for kind, name, paid in self._db.query(
+                "SELECT kind, name, paid FROM trip_bookings "
+                "WHERE trip_id = ?", (trip_id,))
+        }
+
+    def book(self, trip_id, kind, name, paid):
+        """Record a booking, replacing an earlier one of the same kind."""
+        self._db.execute(
+            "INSERT INTO trip_bookings (trip_id, kind, name, paid) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT (trip_id, kind) "
+            "DO UPDATE SET name = excluded.name, paid = excluded.paid",
+            (trip_id, kind, name, paid))
+
+    def unbook(self, trip_id, kind):
+        self._db.execute(
+            "DELETE FROM trip_bookings WHERE trip_id = ? AND kind = ?",
+            (trip_id, kind))
+
     def delete_all(self, user_id):
+        self._db.execute(
+            "DELETE FROM trip_bookings WHERE trip_id IN "
+            "(SELECT trip_id FROM saved_trips WHERE user_id = ?)", (user_id,))
         self._db.execute(
             "DELETE FROM saved_trips WHERE user_id = ?", (user_id,))
 
@@ -96,10 +133,14 @@ class TripStore:
         Scoped by owner so that holding a share id lets you read a plan
         without also letting you destroy it.
         """
-        return self._db.execute(
+        deleted = self._db.execute(
             "DELETE FROM saved_trips WHERE trip_id = ? AND user_id = ?",
             (trip_id, user_id or "guest"),
         ) > 0
+        if deleted:
+            self._db.execute(
+                "DELETE FROM trip_bookings WHERE trip_id = ?", (trip_id,))
+        return deleted
 
 
 # Module-level singleton used by the frontend.

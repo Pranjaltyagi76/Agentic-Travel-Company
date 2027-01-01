@@ -7,6 +7,7 @@ rupee sign because the built-in PDF fonts don't have U+20B9.
 
 import re
 import unicodedata
+from datetime import date, timedelta
 from io import BytesIO
 from urllib.parse import urlparse
 from xml.sax.saxutils import escape
@@ -24,6 +25,8 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+
+from tools.validation import return_fare
 
 _SIGN = colors.HexColor("#00573a")
 _STONE = colors.HexColor("#f5c400")
@@ -135,10 +138,21 @@ def pdf_filename(plan):
     return f"travel-plan-{slug}.pdf" if slug else "travel-plan.pdf"
 
 
+def _dates(trip):
+    try:
+        leave = date.fromisoformat(trip.get("depart_date") or "")
+        back = leave + timedelta(max(int(trip.get("days") or 1), 1) - 1)
+    except (TypeError, ValueError):
+        return ""
+    day = "{0.day} {0:%B %Y}".format
+    return f"{day(leave)} to {day(back)}" if back > leave else (
+        f"Leaving {day(leave)}")
+
+
 def _facts(trip):
     return [f for f in (
         trip.get("origin") and f"From {trip['origin']}",
-        trip.get("depart_date") and f"Leaving {trip['depart_date']}",
+        _dates(trip),
         trip.get("travelers") and _count(trip["travelers"], "traveller"),
         trip.get("budget") and f"{_rs(trip['budget'])} budget",
         trip.get("food_preference")
@@ -252,14 +266,15 @@ def _flights(flights, origin, destination):
     if not flights:
         return story + [_p("We didn't find any flights. Try an airline or "
                            "booking site.")]
-    story.append(_p("Rough one-way fares from a web search, not live offers. "
+    story.append(_p("Rough fares for one adult, going and coming back, from a "
+                    "web search, not live offers. "
                     "Check the airline for times and the current fare.",
                     "note"))
     rows = []
     for f in flights[:5]:
         route = " to ".join(x for x in (
             f.get("departure") or origin, f.get("arrival") or destination) if x)
-        price = f.get("estimated_price")
+        price = return_fare(f)
         rows.append([
             [_p(f.get("airline") or "Airline", "bold"), _p(route, "note")],
             _p(_rs(price) if price else "Price not found", "rightBold"),

@@ -28,13 +28,14 @@ def run_config(thread_id):
     }
 
 
-def initial_state(user_query, user_id=""):
+def initial_state(user_query, user_id="", trip_details=None):
 
     # Minimal seed state. Reducer-backed / optional keys default inside agents.
     return {
         "messages": [],
         "user_query": user_query,
         "user_id": user_id,
+        "trip_details": trip_details or {},
         "extracted_requirements": {},
         "company_tasks": [],
         "agent_messages": [],

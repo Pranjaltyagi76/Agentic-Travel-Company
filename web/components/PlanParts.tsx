@@ -2,6 +2,7 @@ import { ListChecks, LoaderCircle, Luggage } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { AGENTS } from "@/lib/agents";
+import { DEFAULT_PASSPORT } from "@/lib/countries";
 import { count, sentence, siteOf, temperature } from "@/lib/format";
 import { criticScore, findOffers } from "@/lib/progress";
 import type { Offer, Plan } from "@/lib/types";
@@ -21,6 +22,7 @@ export function Part({
   look,
   state,
   empty,
+  instead,
   skeleton,
   children,
 }: {
@@ -29,6 +31,8 @@ export function Part({
   state: PartState;
   /** Said when the agents finished without finding anything. */
   empty: string;
+  /** Something to do about it. */
+  instead?: ReactNode;
   /** The shape of what is coming, to stand in for it. */
   skeleton?: ReactNode;
   children?: ReactNode;
@@ -47,7 +51,10 @@ export function Part({
       </div>
       {(children && <div className={styles.content}>{children}</div>) ||
         (state === "settled" ? (
-          <p className={styles.quiet}>{empty}</p>
+          <div>
+            <p className={styles.quiet}>{empty}</p>
+            {instead}
+          </div>
         ) : (
           <div className={styles.placeholder}>
             <span className="sr-only">Not ready yet</span>
@@ -101,6 +108,7 @@ export function Bullets({ items }: { items: string[] }) {
 }
 
 export function BeforeYouGo({ plan, state }: { plan: Plan; state: PartState }) {
+  const passport = plan.extracted_requirements?.passport ?? DEFAULT_PASSPORT;
   const { visa_report: visa, weather_report: weather } = plan;
   return (
     <Part
@@ -126,8 +134,8 @@ export function BeforeYouGo({ plan, state }: { plan: Plan; state: PartState }) {
                 {visa.remarks && <p>{visa.remarks}</p>}
                 {visa.visa_required && (
                   <p className={styles.quiet}>
-                    Written for Indian passport holders. Rules change, so
-                    confirm with the embassy.
+                    Written for travellers with a passport from {passport}. Rules
+                    change, so confirm with the embassy.
                   </p>
                 )}
               </dd>

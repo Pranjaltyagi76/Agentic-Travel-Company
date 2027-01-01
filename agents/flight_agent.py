@@ -12,6 +12,10 @@ from tools.tool_manager import (
     tool_manager
 )
 
+from tools.validation import (
+    return_fare
+)
+
 from memory.activity_logger import (
     log_activity
 )
@@ -125,13 +129,7 @@ def flight_agent(
 
         key=lambda flight:
 
-        flight.get(
-
-            "estimated_price",
-
-            999999
-
-        )
+        return_fare(flight) or 999999
 
     )
 

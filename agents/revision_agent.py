@@ -68,6 +68,16 @@ def _decide_reruns(revision):
         if revision.get("travel_style"):
             reruns["itinerary"] = True
 
+    # Fares are searched for the month of the trip.
+    if revision.get("depart_date"):
+        reruns["flight"] = True
+
+    if revision.get("travelers"):
+        reruns["budget"] = True
+
+    if revision.get("passport"):
+        reruns["visa"] = True
+
     if revision.get("reduce_budget"):
         reruns["budget"] = reruns["flight"] = reruns["hotel"] = True
         reruns["deals"] = True

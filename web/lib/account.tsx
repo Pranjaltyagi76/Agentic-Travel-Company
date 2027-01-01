@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { getMe, loginUrl } from "./api";
+import { NO_DETAILS, type Details } from "./details";
 import type { Me } from "./types";
 
 export type AccountState =
@@ -61,13 +62,19 @@ function session(): Storage | null {
   }
 }
 
-export function saveDraft(query: string) {
-  session()?.setItem(DRAFT, query);
+export function saveDraft(query: string, details: Details) {
+  session()?.setItem(DRAFT, JSON.stringify({ query, details }));
 }
 
 /** Hand a kept draft to `restore`, once. */
-export function restoreDraft(restore: (query: string) => void) {
+export function restoreDraft(restore: (query: string, details: Details) => void) {
   const draft = session()?.getItem(DRAFT);
   session()?.removeItem(DRAFT);
-  if (draft) restore(draft);
+  if (!draft) return;
+  try {
+    const { query, details } = JSON.parse(draft);
+    restore(query, { ...NO_DETAILS, ...details });
+  } catch {
+    restore(draft, NO_DETAILS); // Kept by the site before it had the fields.
+  }
 }

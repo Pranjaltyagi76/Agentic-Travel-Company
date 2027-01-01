@@ -1,6 +1,7 @@
 """The HTTP API, end to end on the real graph with stubbed network calls."""
 
 import json
+from datetime import date, timedelta
 import uuid
 
 import pytest
@@ -168,3 +169,70 @@ def test_health(client, db, monkeypatch):
     response = client.get("/api/health")
     assert response.status_code == 503
     assert "secret" not in response.text
+
+
+def test_trip_details_reach_the_plan(client):
+    leave = date.today() + timedelta(40)
+    response = client.post("/api/runs", json={
+        "query": "Goa", "details": {
+            "depart_date": leave.isoformat(),
+            "return_date": (leave + timedelta(2)).isoformat(),
+            "travelers": 2}})
+    run_id = response.json()["run_id"]
+    read_stream(client, run_id)
+    found = client.get(f"/api/runs/{run_id}").json()["plan"][
+        "extracted_requirements"]
+    assert (found["depart_date"], found["days"], found["travelers"]) == (
+        leave.isoformat(), 3, 2)
+
+    refused = client.post("/api/runs", json={
+        "query": "Goa", "details": {"return_date": leave.isoformat()}})
+    assert refused.status_code == 422
+
+
+def test_bookings_are_private_to_the_owner(client, site, db):
+    run_id = start(client)
+    read_stream(client, run_id)
+    assert client.get(f"/api/runs/{run_id}").json()["bookings"] == {}
+    trip_id = client.post(
+        "/api/trips", json={"run_id": run_id}).json()["trip_id"]
+    url = f"/api/trips/{trip_id}/bookings"
+
+    first = {"name": "IndiGo", "paid": 31000}
+    assert client.put(f"{url}/flight", json=first).json() == {"flight": first}
+    flight = {"name": "Air India", "paid": 30500}
+    client.put(f"{url}/flight", json=flight)
+    hotel = {"name": "Palm House", "paid": 8000}
+    both = {"flight": flight, "hotel": hotel}
+    assert client.put(f"{url}/hotel", json=hotel).json() == both
+    assert client.get(f"/api/runs/{run_id}").json()["bookings"] == both
+    mine = client.get(f"/api/trips/{trip_id}").json()
+    assert mine["mine"] is True and mine["bookings"] == both
+
+    stranger = site.browser("ravi")
+    for other, status in ((site.browser(), 401), (stranger, 404)):
+        shared = other.get(f"/api/trips/{trip_id}")
+        assert shared.json()["mine"] is False
+        assert "30500" not in shared.text and "Air India" not in shared.text
+        assert other.put(f"{url}/flight", json=first).status_code == status
+        assert other.delete(f"{url}/flight").status_code == status
+
+    for bad in ({"name": "", "paid": 1}, {"name": "X", "paid": 0},
+                {"name": "X", "paid": -5}, {"name": "X"}):
+        assert client.put(f"{url}/flight", json=bad).status_code == 422
+    assert client.put(f"{url}/train", json=first).status_code == 422
+
+    assert client.delete(f"{url}/flight").json() == {"hotel": hotel}
+    client.delete(f"/api/trips/{trip_id}")
+    assert db.query("SELECT COUNT(*) FROM trip_bookings") == [(0,)]
+
+
+def test_deleting_an_account_deletes_its_bookings(client, db):
+    run_id = start(client)
+    read_stream(client, run_id)
+    trip_id = client.post(
+        "/api/trips", json={"run_id": run_id}).json()["trip_id"]
+    client.put(f"/api/trips/{trip_id}/bookings/hotel",
+               json={"name": "H", "paid": 1})
+    assert client.delete("/api/me").status_code == 204
+    assert db.query("SELECT COUNT(*) FROM trip_bookings") == [(0,)]

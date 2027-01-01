@@ -2,18 +2,22 @@ import { MapPin, Star } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import { AGENTS } from "@/lib/agents";
+import { bookableDates, hotelsUrl } from "@/lib/booking";
 import { hotelInTotal, party, stayCost } from "@/lib/costs";
 import { count, money } from "@/lib/format";
 import type { Plan } from "@/lib/types";
 
+import { ChooseDates } from "./Flights";
 import styles from "./Hotels.module.css";
 import { Origin, Part, type PartState } from "./PlanParts";
+import { SiteLink } from "./SiteLink";
 import { Bone } from "./Skeleton";
 
 export function Hotels({ plan, state }: { plan: Plan; state: PartState }) {
   const { hotel_options: hotels, extracted_requirements: trip } = plan;
   const { nights, rooms } = party(trip);
   const chosen = hotelInTotal(plan);
+  const settled = state === "settled";
   // When everything is an estimate, the line above the hotels already says so.
   const estimates = plan.hotel_source !== "LLM" && hotels?.some(
     (hotel) => (hotel.price_estimated && hotel.price_per_night > 0) || (hotel.rating_estimated && hotel.rating > 0),
@@ -23,7 +27,8 @@ export function Hotels({ plan, state }: { plan: Plan; state: PartState }) {
       title="Hotels"
       look={AGENTS.hotel_agent}
       state={state}
-      empty="We didn’t find any hotels. Try a booking site."
+      empty="We didn’t find any hotels."
+      instead={<SiteLink href={hotelsUrl(trip)}>Search on Booking.com</SiteLink>}
       skeleton={
         <div className={styles.cards}>
           {[1, 2, 3].map((n) => (
@@ -71,11 +76,22 @@ export function Hotels({ plan, state }: { plan: Plan; state: PartState }) {
                       </p>
                     )}
                     {index === chosen && <p className={styles.chosen}>Used in your total</p>}
+                    {settled && plan.hotel_source !== "Dummy" && (
+                      <SiteLink href={hotelsUrl(trip, hotel.hotel_name)} about={hotel.hotel_name}>
+                        Check on Booking.com
+                      </SiteLink>
+                    )}
                   </div>
                 </li>
               );
             })}
           </ul>
+          {settled && (
+            <div>
+              <SiteLink href={hotelsUrl(trip)}>See all hotels on Booking.com</SiteLink>
+              {!bookableDates(trip ?? {}) && <ChooseDates />}
+            </div>
+          )}
         </>
       )}
     </Part>

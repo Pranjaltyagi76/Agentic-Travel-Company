@@ -34,6 +34,12 @@ def coerce_price(value):
         return 0
 
 
+def return_fare(flight):
+    """What one adult pays to go and come back."""
+    fare = flight.get("estimated_price") or 0
+    return fare if flight.get("round_trip") else fare * 2
+
+
 class FlightOption(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -42,6 +48,9 @@ class FlightOption(BaseModel):
     departure: str = "N/A"
     arrival: str = "N/A"
     estimated_price: int = 0
+    # Whether the price covers coming back too. Older plans don't say: they
+    # only had one-way fares.
+    round_trip: bool = False
 
     @field_validator("estimated_price", mode="before")
     @classmethod

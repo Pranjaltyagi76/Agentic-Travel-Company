@@ -1,4 +1,5 @@
 
+from state.trip_details import DEFAULT_PASSPORT
 from tools.base_tool import (
     BaseTool,
     normalize
@@ -34,8 +35,11 @@ class VisaTool(
     cache_ttl = 7 * 24 * 3600
 
     def cache_params(self, requirements=None, **kwargs):
+        requirements = requirements or {}
         return {
-            "destination": normalize((requirements or {}).get("destination"))
+            "destination": normalize(requirements.get("destination")),
+            "passport": normalize(
+                requirements.get("passport") or DEFAULT_PASSPORT),
         }
 
     def run(
@@ -57,9 +61,12 @@ class VisaTool(
 
         )
 
+        passport = requirements.get("passport") or DEFAULT_PASSPORT
+
         query = (
 
-            f"{destination} tourist visa requirements for Indian passport"
+            f"{destination} tourist visa requirements "
+            f"for {passport} passport holders"
 
         )
 
@@ -86,10 +93,10 @@ class VisaTool(
         prompt = f"""
 You are a travel visa expert.
 
-Summarize the search results for a tourist who is an Indian citizen
-travelling from India to the destination.
+Summarize the search results for a tourist travelling to the
+destination on a passport issued by {passport}.
 
-If the destination is inside India, no visa is needed: set "visa_required" to
+If the destination is inside {passport}, no visa is needed: set "visa_required" to
 false, "processing_days" to 0 and "visa_type" to "Not required".
 
 Destination

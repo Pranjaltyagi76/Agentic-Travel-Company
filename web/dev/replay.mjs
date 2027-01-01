@@ -35,7 +35,7 @@ const live = (events) => {
  * `settled` is the status a run reaches after its last event. A run whose next
  * event is never due stays frozen there, to look at that moment for longer.
  */
-const makeRun = (run) => ({ query: QUERY, plan: {}, events: [], settled: "awaiting_review", error: "", changes: 0, ...run });
+const makeRun = (run) => ({ query: QUERY, plan: {}, events: [], settled: "awaiting_review", error: "", changes: 0, details: {}, ...run });
 
 /** The change script, with the words it was asked for in. */
 const revision = (comments, before = []) =>
@@ -65,6 +65,8 @@ const runs = new Map([
   [id(8), makeRun({ changes: 1, events: [...past(PLANNING), ...past(revision("Make it 4 days"), 90_000)] })],
 ]);
 const trips = new Map([[id(4), { run: id(4), created_at: "2026-12-26T10:00:00" }]]);
+/** What was booked, by trip. */
+const bookings = new Map();
 
 const STATES = [
   ["/live", "Watch a new plan being made"],
@@ -77,7 +79,7 @@ const STATES = [
   [`${SITE}/plan/${id(5)}`, "Planning stopped"],
   [`${SITE}/plan/${id(6)}`, "Ready, but over budget and with gaps"],
   [`${SITE}/plan/${id(0)}`, "Not found"],
-  [`${SITE}/trip/${id(4)}`, "A shared trip"],
+  [`${SITE}/trip/${id(4)}`, "A saved trip (sign out to see it as a shared one)"],
   [`${SITE}/`, "Home"],
   [`${SITE}/account`, "Account"],
 ];
@@ -87,7 +89,15 @@ const happened = (run) => {
   return next < 0 ? run.events : run.events.slice(0, next);
 };
 const statusOf = (run) => (happened(run).length === run.events.length ? run.settled : "running");
-const planOf = (run) => ({ ...planAfter(happened(run), run.plan), revision_count: run.changes });
+const planOf = (run) => {
+  const plan = { ...planAfter(happened(run), run.plan), revision_count: run.changes };
+  const { return_date: back, ...filled } = run.details;
+  const days = back && { days: (Date.parse(back) - Date.parse(filled.depart_date)) / 86_400_000 + 1 };
+  return plan.extracted_requirements
+    ? { ...plan, extracted_requirements: { ...plan.extracted_requirements, ...filled, ...days } }
+    : plan;
+};
+const tripOf = (runId) => [...trips].find(([, trip]) => trip.run === runId)?.[0] ?? null;
 
 const describe = (runId, run) => ({
   run_id: runId,
@@ -96,7 +106,8 @@ const describe = (runId, run) => ({
   error: statusOf(run) === "failed" ? run.error : "",
   usage: { llm_calls: 8, input_tokens: 11840, output_tokens: 2470, total_tokens: 14310, estimated_cost_usd: 0.0061 },
   revisions_left: 5 - run.changes,
-  saved_trip_id: [...trips].find(([, trip]) => trip.run === runId)?.[0] ?? null,
+  saved_trip_id: tripOf(runId),
+  bookings: bookings.get(tripOf(runId)) ?? {},
   plan: planOf(run),
 });
 
@@ -109,9 +120,9 @@ const limits = {
   resets_at: new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString(),
 };
 
-function start(query) {
+function start(query, details = {}) {
   const runId = randomUUID().replaceAll("-", "");
-  runs.set(runId, makeRun({ query, events: live(PLANNING) }));
+  runs.set(runId, makeRun({ query, details, events: live(PLANNING) }));
   return runId;
 }
 
@@ -196,16 +207,25 @@ async function handle(request, response) {
     return reply(204);
   }
 
-  const [, , kind, itemId, action] = url.pathname.split("/");
+  const [, , kind, itemId, action, item] = url.pathname.split("/");
   if (kind === "trips" && itemId) {
     const trip = trips.get(itemId);
     if (!trip) return reply(404, { detail: "Saved trip not found" });
-    if (request.method === "DELETE") {
+    if (request.method === "DELETE" && !action) {
       trips.delete(itemId);
       return reply(204);
     }
     const plan = planOf(runs.get(trip.run));
-    if (!action) return reply(200, { trip_id: itemId, plan });
+    if (!action) {
+      return reply(200, { trip_id: itemId, plan, mine: signedIn, bookings: (signedIn && bookings.get(itemId)) || {} });
+    }
+    if (action === "bookings") {
+      if (!signedIn) return reply(401, { detail: "Sign in to continue" });
+      const others = { ...bookings.get(itemId) };
+      delete others[item];
+      bookings.set(itemId, request.method === "PUT" ? { ...others, [item]: await bodyOf(request) } : others);
+      return reply(200, bookings.get(itemId));
+    }
     if (action === "map") return reply(200, mapOf(plan));
   }
 
@@ -225,7 +245,8 @@ async function handle(request, response) {
     return reply(201, { trip_id: run_id });
   }
   if (route === "POST /api/runs") {
-    return reply(201, { run_id: start((await bodyOf(request)).query), status: "running" });
+    const { query, details } = await bodyOf(request);
+    return reply(201, { run_id: start(query, details), status: "running" });
   }
 
   const run = kind === "runs" && runs.get(itemId);

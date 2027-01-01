@@ -58,6 +58,9 @@ class CompanyState(TypedDict):
     # Whose trip this is: memory recall uses only their own past trips.
     user_id: str
 
+    # Dates, travellers and passport picked in the form, as requirements.
+    trip_details: dict
+
     extracted_requirements: dict
 
     company_tasks: Annotated[list, merge_tasks]

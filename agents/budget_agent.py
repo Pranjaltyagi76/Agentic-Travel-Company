@@ -12,7 +12,8 @@ from config.json_parser import (
 )
 
 from tools.validation import (
-    coerce_price
+    coerce_price,
+    return_fare
 )
 
 from memory.message_board import (
@@ -531,12 +532,17 @@ def reconcile_budget(budget_report, requirements, flights, hotels):
     days = int(requirements.get("days") or 0)
     basis = []
 
-    fare = _cheapest(flights, "estimated_price")
-    if fare:
-        report["flight_cost"] = int(fare * travelers * 2)
+    priced = [f for f in flights or [] if return_fare(f) > 0]
+    if priced:
+        cheapest = min(priced, key=return_fare)
+        fare = _rupees(cheapest["estimated_price"])
+        report["flight_cost"] = int(return_fare(cheapest) * travelers)
+        people = _plural(travelers, "traveller")
         basis.append(
-            f"Flights use the cheapest fare found, {_rupees(fare)} each way, "
-            f"for {_plural(travelers, 'traveller')} going and coming back."
+            f"Flights use the cheapest fare found, {fare} return, for {people}."
+            if cheapest.get("round_trip") else
+            f"Flights use the cheapest fare found, {fare} each way, "
+            f"for {people} going and coming back."
         )
 
     night = _cheapest(hotels, "price_per_night")

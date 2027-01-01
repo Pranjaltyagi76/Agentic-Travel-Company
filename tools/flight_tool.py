@@ -6,6 +6,7 @@ from tools.base_tool import BaseTool, normalize
 from tools.currency import in_rupees
 from tools.tavily_tools import TavilyTool, search_context
 from tools.tool_response import ToolResponse
+from state.trip_details import travel_month
 from tools.validation import validate_flights
 
 _SCHEMA = """{
@@ -16,33 +17,43 @@ _SCHEMA = """{
             "departure":"",
             "arrival":"",
             "estimated_price":0,
-            "currency":""
+            "currency":"",
+            "fare_type":""
         }
     ]
 }"""
 
 _DEFAULT_ORIGIN = "Delhi"
 
-# A one-way economy fare is between these, in rupees; anything else is a mistake.
+# An economy fare is between these, in rupees; anything else is a mistake.
 _LOWEST, _HIGHEST = 1_000, 500_000
 
 
-def _search_prompt(origin, destination, results):
+def _when(month):
+    return f" in {month}" if month else ""
+
+
+def _search_prompt(origin, destination, month, results):
     return f"""
 You are an AI Flight Search Expert.
-The user is travelling FROM {origin}, India TO {destination}.
+The user is travelling FROM {origin}, India TO {destination}{_when(month)}.
 Using ONLY the search results below, extract the best three flight options.
 
 Rules
 - Ignore flights to any destination other than {destination}.
 - Ignore hotel information and advertisements.
-- "estimated_price" is the one-way economy fare for one adult, copied exactly
-  as the results give it, as a plain number. Never convert it.
+- Prefer fares for the time of travel when the results give them.
+- "estimated_price" is the economy fare for one adult, copied exactly as the
+  results give it, as a plain number. Never convert, double or halve it.
   For a range, use the lowest price.
+- "fare_type" is "return" if that fare covers going and coming back, or
+  "one way" if it covers one direction. If a page gives both, use the return
+  fare. If it doesn't say, use "one way".
 - "currency" is that price's three-letter code, such as INR, USD, EUR or IDR.
   Work out which currency a bare "$" or "Rp" means from the page.
 - "departure" and "arrival" are times if the results give them, otherwise
   the departure and arrival cities.
+- "airline" is the airline that flies, never a website that sells tickets.
 - Never leave airline, departure, arrival or estimated_price empty.
 
 Return ONLY valid JSON.
@@ -55,12 +66,13 @@ Search Results
 """
 
 
-def _estimate_prompt(origin, destination):
+def _estimate_prompt(origin, destination, month):
     return f"""
 You are an AI Flight Search Expert.
-Estimate three realistic flight options from {origin}, India to {destination}.
-"estimated_price" is the one-way economy fare for one adult, in Indian
-  Rupees, as a plain number. "currency" is "INR".
+Estimate three realistic flight options from {origin}, India to {destination}{_when(month)}.
+"estimated_price" is the return economy fare for one adult, going and coming
+  back, in Indian Rupees, as a plain number. "currency" is "INR" and
+  "fare_type" is "return".
 Return ONLY valid JSON.
 
 Schema
@@ -68,16 +80,33 @@ Schema
 """
 
 
+# Sites that sell tickets. Models sometimes name one as the airline.
+_SELLERS = ("kayak", "cleartrip", "makemytrip", "skyscanner", "expedia",
+            "goibibo", "ixigo", "yatra", "easemytrip", "trip.com", "momondo",
+            "google", "booking.com", "cheapflights", "agoda", "happyfares")
+
+
+def _is_airline(name):
+    return not any(site in str(name or "").lower() for site in _SELLERS)
+
+
+def _is_return(fare_type):
+    words = str(fare_type or "").lower()
+    return "return" in words or "round" in words
+
+
 def _ask(prompt, destination):
     result = invoke_llm_json(llm, prompt)
     if not isinstance(result, dict):
         return []
     # Rows without a usable price are dropped by the validator.
-    return [
-        {**flight, "destination": destination}
-        for flight in validate_flights(in_rupees(
-            result.get("flights"), "estimated_price", _LOWEST, _HIGHEST))
-    ]
+    rows = in_rupees(
+        result.get("flights"), "estimated_price", _LOWEST, _HIGHEST)
+    return validate_flights([
+        {**row, "destination": destination,
+         "round_trip": _is_return(row.get("fare_type"))}
+        for row in rows if _is_airline(row.get("airline"))
+    ])
 
 
 class FlightTool(BaseTool):
@@ -89,6 +118,9 @@ class FlightTool(BaseTool):
         return {
             "destination": normalize(requirements.get("destination")),
             "origin": normalize(requirements.get("origin") or _DEFAULT_ORIGIN),
+            "month": travel_month(requirements),
+            # Fares saved before this didn't say whether they were returns.
+            "fares": "return",
         }
 
     def run(self, requirements, **kwargs):
@@ -96,6 +128,7 @@ class FlightTool(BaseTool):
         start = time.perf_counter()
         destination = requirements.get("destination") or ""
         origin = requirements.get("origin") or _DEFAULT_ORIGIN
+        month = travel_month(requirements)
 
         def respond(source, flights, success=True, error=""):
             return ToolResponse(
@@ -111,18 +144,21 @@ class FlightTool(BaseTool):
             )
 
         search = TavilyTool().run(
-            query=f"flights from {origin} India to {destination} airline airfare"
+            query=f"return flights from {origin} India to {destination} "
+                  f"airline airfare{_when(month)}"
         )
 
         if search.success:
             flights = _ask(
-                _search_prompt(origin, destination, search_context(search.data)),
+                _search_prompt(
+                    origin, destination, month, search_context(search.data)),
                 destination,
             )
             if flights:
                 return respond("Tavily + LLM", flights)
 
-        flights = _ask(_estimate_prompt(origin, destination), destination)
+        flights = _ask(
+            _estimate_prompt(origin, destination, month), destination)
         if flights:
             return respond("LLM", flights)
 

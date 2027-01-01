@@ -4,10 +4,13 @@
 
 export const QUERY = "5 days in Bali from Delhi for 2 people, under ₹1.5 lakh. We love beaches.";
 
+/** Always bookable, whenever this is run. */
+const leaving = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+
 const requirements = {
   destination: "Bali",
   origin: "Delhi",
-  depart_date: "",
+  depart_date: leaving,
   days: 5,
   budget: 150000,
   travelers: 2,
@@ -30,7 +33,7 @@ const budget = {
 
 const flights = [
   { airline: "IndiGo", departure: "05:55", arrival: "16:40", estimated_price: 15500 },
-  { airline: "Air India", departure: "13:20", arrival: "00:35", estimated_price: 17250 },
+  { airline: "Air India", departure: "13:20", arrival: "00:35", estimated_price: 34500, round_trip: true },
   { airline: "Singapore Airlines", departure: "21:15", arrival: "11:50", estimated_price: 23100 },
 ];
 
@@ -246,6 +249,8 @@ export const REVISION = [
 export const PROBLEMS = {
   extracted_requirements: {
     ...requirements,
+    depart_date: "",
+    passport: "United Kingdom",
     destination: "Thiruvananthapuram and Kanyakumari",
     budget: 40000,
   },

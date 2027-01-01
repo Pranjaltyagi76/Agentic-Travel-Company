@@ -11,6 +11,8 @@ export type Requirements = {
   days?: number;
   budget?: number;
   travelers?: number;
+  /** The country that issued it. Plans from before 2027 don't say: India. */
+  passport?: string;
   food_preference?: string;
   interests?: string[];
 };
@@ -32,6 +34,8 @@ export type Flight = {
   departure: string;
   arrival: string;
   estimated_price: number;
+  /** The price covers coming back too. Older plans only have one-way fares. */
+  round_trip?: boolean;
 };
 
 export type Hotel = {
@@ -110,6 +114,13 @@ export type MapData = {
 
 export type SavedTrip = { trip_id: string; destination: string; created_at: string };
 
+export type BookingKind = "flight" | "hotel";
+
+/** Something the traveller booked themselves. `paid` is rupees for everyone. */
+export type Booking = { name: string; paid: number };
+
+export type Bookings = Partial<Record<BookingKind, Booking>>;
+
 export type Run = {
   run_id: string;
   query: string;
@@ -118,6 +129,7 @@ export type Run = {
   revisions_left: number;
   /** The saved trip made from this plan, if it was saved. */
   saved_trip_id?: string | null;
+  bookings?: Bookings;
   plan: Plan;
 };
 

@@ -1,3 +1,5 @@
+import { tripDates } from "./costs";
+import { DEFAULT_PASSPORT } from "./countries";
 import type { Requirements } from "./types";
 
 const rupees = new Intl.NumberFormat("en-IN", {
@@ -18,13 +20,25 @@ export const sentence = (text: string) =>
 export const temperature = (text: string) =>
   text.replace(/-?\d+\.\d+/, (n) => String(Math.round(Number(n))));
 
+const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** "2027-03-10" → "10 Mar 2027" */
+export const niceDate = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : day.format(new Date(iso)));
+
+function when(trip: Requirements) {
+  const dates = tripDates(trip);
+  if (dates && dates.back > dates.leave) return `${niceDate(dates.leave)} to ${niceDate(dates.back)}`;
+  return trip.depart_date && `Leaving ${niceDate(trip.depart_date)}`;
+}
+
 /** What we understood from the request, for under the title. */
 export function tripFacts(trip: Requirements = {}) {
   return [
     trip.origin && `From ${trip.origin}`,
-    trip.depart_date && `Leaving ${trip.depart_date}`,
+    when(trip),
     trip.travelers && count(trip.travelers, "traveller"),
     trip.budget && `${money(trip.budget)} budget`,
+    trip.passport && trip.passport !== DEFAULT_PASSPORT && `Passport: ${trip.passport}`,
     trip.food_preference && `${sentence(trip.food_preference)} food`,
     ...(trip.interests ?? []).map(sentence),
   ].filter(Boolean) as string[];

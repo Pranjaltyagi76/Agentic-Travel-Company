@@ -1,0 +1,71 @@
+/* On the green sign, like the description above it. */
+.details {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.details legend {
+  padding: 0;
+  font-weight: 700;
+}
+
+.hint {
+  color: var(--on-sign-muted);
+  font-size: var(--text-small);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.fields > div {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.details .fields label {
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.fields input,
+.fields select {
+  width: 100%;
+  min-width: 0;
+  height: 3rem;
+  font: inherit;
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--on-sign);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.error {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--alert-soft);
+  color: var(--alert);
+  font-weight: 600;
+}
+
+/* Narrow phones clip a date and its picker side by side. */
+@media (max-width: 29.99rem) {
+  .fields > div:nth-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 40rem) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1.2fr)) minmax(0, 0.8fr) minmax(0, 1.4fr);
+  }
+}

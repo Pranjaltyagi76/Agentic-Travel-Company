@@ -57,6 +57,8 @@ Built, hardened, and covered by **234 automated tests** with CI, and runs entire
 |---|---|
 | 🧭 **Natural-language planning** | "Trip to Paris for 6 days under 3 lakhs" → a complete, costed itinerary |
 | ✈️🏨 **Flight & hotel options** | Extracted from live web search, prices normalized to INR |
+| 🔗 **Booking links** | Each flight and hotel opens on Google Flights or Booking.com with your dates and travellers filled in |
+| 🧾 **Booking tracker** | Mark what you booked and what you paid, and the trip cost updates; only you can see it |
 | 🍽️ **Follows your preferences** | Food preferences reach every meal, and the reviewer checks each day against what you asked for |
 | 🗺️ **Interactive map** | Each day's places on an OpenStreetMap map, looked up with Nominatim and cached |
 | 📄 **PDF export** | The whole plan as a download, laid out like the plan page (ReportLab) |

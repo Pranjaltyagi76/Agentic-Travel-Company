@@ -5,6 +5,10 @@ from config.llm import (
 from config.json_parser import (
     invoke_llm_json
 )
+from state.trip_details import (
+    DEFAULT_PASSPORT,
+    clean_date
+)
 from memory.activity_logger import (
     log_activity
 )
@@ -259,6 +263,7 @@ Return exactly this schema.
     "days": 0,
     "budget": 0,
     "travelers": 1,
+    "passport": "",
     "travel_style": "",
     "hotel_preference": "",
     "transport_preference": "",
@@ -278,6 +283,8 @@ Rules
 - "depart_date" MUST be an absolute date in YYYY-MM-DD format. Resolve
   relative phrases ("next month", "this weekend", "in December") using today's
   date. If no date is mentioned, return "".
+- "passport" is the country that issued the travellers' passports. If the
+  current request does not say, return "India".
 """
 
     try:
@@ -299,6 +306,8 @@ Rules
             "budget",
 
             "travelers",
+
+            "passport",
 
             "travel_style",
 
@@ -397,6 +406,20 @@ def planner_agent(
         requirements = extract_requirements(
             user_query
         )
+
+    requirements["depart_date"] = clean_date(
+        requirements.get("depart_date")
+    )
+    requirements["passport"] = (
+        str(requirements.get("passport") or "").strip()
+        or DEFAULT_PASSPORT
+    )
+
+    # What they picked in the form beats what we read in their words.
+    requirements = {
+        **requirements,
+        **(state.get("trip_details") or {})
+    }
 
     logger.info(
         "Planner requirements extracted: %s",

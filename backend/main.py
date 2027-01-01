@@ -25,7 +25,7 @@ from fastapi import (
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
-from pydantic import BaseModel, BeforeValidator, StringConstraints
+from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
 
 from agents.revision_agent import MAX_REVISIONS
 from backend.accounts import (
@@ -38,6 +38,7 @@ from backend.run_service import RunService, public_plan
 from backend.run_store import APPROVED, AWAITING_REVIEW, RUNNING
 from config.logging_config import get_logger
 from memory.company_memory import add_trip_memory, forget_user
+from state.trip_details import TripDetails
 
 logger = get_logger(__name__)
 
@@ -71,12 +72,22 @@ _drop_nul = BeforeValidator(
 class NewRun(BaseModel):
     query: Annotated[str, StringConstraints(
         strip_whitespace=True, min_length=3, max_length=1000), _drop_nul]
+    # Filled in beside the request; these beat what the words say.
+    details: TripDetails = TripDetails()
 
 
 class Decision(BaseModel):
     decision: Literal["approve", "revise"]
     comments: Annotated[str, StringConstraints(
         strip_whitespace=True, max_length=1000), _drop_nul] = ""
+
+
+class Booking(BaseModel):
+    """Something the traveller booked themselves, on another site."""
+    name: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=120), _drop_nul]
+    # Rupees, for everyone together.
+    paid: Annotated[int, Field(gt=0, le=100_000_000)]
 
 
 class NewTrip(BaseModel):
@@ -245,13 +256,15 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
     def create_run(body: NewRun, user: Me):
         """Record a trip request. Opening its stream starts the agents."""
         limits.spend(user.user_id, "trip")
-        run_id = service.store.create(body.query, user.user_id)
+        run_id = service.store.create(
+            body.query, user.user_id, body.details.requirements())
         return {"run_id": run_id, "status": RUNNING}
 
     @app.get("/api/runs/{run_id}")
     def get_run(run_id: Id, user: Me):
         run = find_run(run_id, user)
         plan = service.plan(run_id)
+        trip_id = trips.trip_for_run(user.user_id, run_id)
         return {
             "run_id": run_id,
             "query": run.query,
@@ -259,7 +272,8 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             "error": run.error,
             "usage": run.usage,
             "revisions_left": MAX_REVISIONS - plan.get("revision_count", 0),
-            "saved_trip_id": trips.trip_for_run(user.user_id, run_id),
+            "saved_trip_id": trip_id,
+            "bookings": trips.bookings(trip_id) if trip_id else {},
             "plan": plan,
         }
 
@@ -395,9 +409,39 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
         return trips.list_trips(user.user_id)
 
     @app.get("/api/trips/{trip_id}")
-    def get_trip(trip_id: Id):
-        """Anyone with the link can view a saved trip."""
-        return {"trip_id": trip_id, "plan": find_trip(trip_id)}
+    def get_trip(trip_id: Id,
+                 user: Annotated[User | None, Depends(current_user)]):
+        """Anyone with the link can view a saved trip.
+
+        What was booked, and for how much, is only for its owner.
+        """
+        plan = find_trip(trip_id)
+        mine = user is not None and trips.owns(trip_id, user.user_id)
+        return {
+            "trip_id": trip_id,
+            "plan": plan,
+            "mine": mine,
+            "bookings": trips.bookings(trip_id) if mine else {},
+        }
+
+    def own_trip(trip_id: Id, user: Me):
+        if not trips.owns(trip_id, user.user_id):
+            raise HTTPException(404, "Saved trip not found")
+        return trip_id
+
+    OwnTrip = Annotated[str, Depends(own_trip)]
+    Kind = Literal["flight", "hotel"]
+
+    @app.put("/api/trips/{trip_id}/bookings/{kind}")
+    def book(trip_id: OwnTrip, kind: Kind, body: Booking):
+        """Note what was booked elsewhere; answers with every booking."""
+        trips.book(trip_id, kind, body.name, body.paid)
+        return trips.bookings(trip_id)
+
+    @app.delete("/api/trips/{trip_id}/bookings/{kind}")
+    def unbook(trip_id: OwnTrip, kind: Kind):
+        trips.unbook(trip_id, kind)
+        return trips.bookings(trip_id)
 
     @app.get("/api/trips/{trip_id}/pdf")
     def trip_pdf(trip_id: Id):

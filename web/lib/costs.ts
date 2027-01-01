@@ -1,4 +1,5 @@
-import type { Budget, Plan, Requirements } from "./types";
+import { addDays } from "./details";
+import type { Bookings, Budget, Flight, Plan, Requirements } from "./types";
 
 /** How many people, nights and rooms a price is for. Counted the way
     reconcile_budget in agents/budget_agent.py counts them. */
@@ -11,6 +12,33 @@ export function party(trip: Requirements = {}) {
   };
 }
 
+/** The first and last day of the trip and the day the hotel stay ends, as
+    YYYY-MM-DD. Undefined unless we know both the date and the length. */
+export function tripDates(trip: Requirements = {}) {
+  const { depart_date: leave, days } = trip;
+  if (!leave || !days || Number.isNaN(Date.parse(leave))) return undefined;
+  return {
+    leave,
+    back: addDays(leave, days - 1),
+    checkout: addDays(leave, party(trip).nights ?? 1),
+  };
+}
+
+/** What one adult pays to go and come back. */
+export const returnFare = ({ estimated_price, round_trip }: Flight) => estimated_price * (round_trip ? 1 : 2);
+
+/** The costs with what was really paid in place of those estimates. */
+export function withBookings(budget: Budget | undefined, bookings: Bookings = {}) {
+  if (!budget?.estimated_trip_cost) return budget;
+  const paid = { ...budget };
+  for (const [line, booking] of [["flight_cost", bookings.flight], ["hotel_cost", bookings.hotel]] as const) {
+    if (!booking) continue;
+    paid.estimated_trip_cost = paid.estimated_trip_cost! + booking.paid - (paid[line] ?? 0);
+    paid[line] = booking.paid;
+  }
+  return paid;
+}
+
 /** What a hotel costs for the whole stay, if we know how long that is. */
 export function stayCost(perNight: number, trip?: Requirements) {
   const { nights, rooms } = party(trip);
@@ -21,7 +49,7 @@ export function stayCost(perNight: number, trip?: Requirements) {
     that cost line. None before the supervisor has put real prices in. */
 export function flightInTotal({ flight_options, budget_report, extracted_requirements }: Plan) {
   const { travellers } = party(extracted_requirements);
-  return pricedAt(budget_report?.flight_cost, flight_options, (f) => f.estimated_price * travellers * 2);
+  return pricedAt(budget_report?.flight_cost, flight_options, (f) => returnFare(f) * travellers);
 }
 
 export function hotelInTotal({ hotel_options, budget_report, extracted_requirements }: Plan) {

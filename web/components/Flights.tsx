@@ -1,24 +1,28 @@
 import { Plane } from "lucide-react";
 
 import { AGENTS } from "@/lib/agents";
-import { flightEnd, flightInTotal } from "@/lib/costs";
+import { bookableDates, flightsUrl } from "@/lib/booking";
+import { flightEnd, flightInTotal, returnFare } from "@/lib/costs";
 import { money } from "@/lib/format";
 import type { Plan } from "@/lib/types";
 
 import styles from "./Flights.module.css";
 import { Origin, Part, type PartState } from "./PlanParts";
+import { SiteLink } from "./SiteLink";
 import { Bone } from "./Skeleton";
 
 /** Flights in the shape of boarding passes: route on the ticket, fare on the stub. */
 export function Flights({ plan, state }: { plan: Plan; state: PartState }) {
   const { flight_options: flights, extracted_requirements: trip } = plan;
   const chosen = flightInTotal(plan);
+  const settled = state === "settled";
   return (
     <Part
       title="Flights"
       look={AGENTS.flight_agent}
       state={state}
-      empty="We didn’t find any flights. Try an airline or booking site."
+      empty="We didn’t find any flights."
+      instead={<SiteLink href={flightsUrl(trip)}>Search on Google Flights</SiteLink>}
       skeleton={[1, 2, 3].map((n) => (
         <Bone key={n} height="7.5rem" />
       ))}
@@ -27,8 +31,8 @@ export function Flights({ plan, state }: { plan: Plan; state: PartState }) {
         <>
           {!plan.flight_verified && (
             <Origin source={plan.flight_source} what="fares">
-              Fares are for one adult, one way. Check the airline for times and
-              the current fare.
+              Fares are for one adult, going and coming back. Check live times
+              and fares before you book.
             </Origin>
           )}
           <ul className={styles.passes}>
@@ -47,21 +51,37 @@ export function Flights({ plan, state }: { plan: Plan; state: PartState }) {
                 <div className={styles.stub}>
                   {flight.estimated_price > 0 ? (
                     <p>
-                      <strong>{money(flight.estimated_price)}</strong> each, one way
+                      <strong>{money(returnFare(flight))}</strong> each, return
                     </p>
                   ) : (
                     <p>Price not found</p>
                   )}
                   {index === chosen && <p className={styles.chosen}>Used in your total</p>}
+                  {settled && plan.flight_source !== "Dummy" && (
+                    <SiteLink href={flightsUrl(trip, flight.airline)} about={flight.airline}>
+                      Check fares
+                    </SiteLink>
+                  )}
                 </div>
               </li>
             ))}
           </ul>
+          {settled && (
+            <div>
+              <SiteLink href={flightsUrl(trip)}>Compare all airlines on Google Flights</SiteLink>
+              {!bookableDates(trip ?? {}) && <ChooseDates />}
+            </div>
+          )}
         </>
       )}
     </Part>
   );
 }
+
+/** The links can't carry dates the trip doesn't have. */
+export const ChooseDates = () => (
+  <p className={styles.dates}>Your plan has no dates to fill in, so choose them on the site.</p>
+);
 
 function End({ time, place, label }: { time?: string; place?: string; label: string }) {
   return (

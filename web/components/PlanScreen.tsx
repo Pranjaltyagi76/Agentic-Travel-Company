@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useMe } from "@/lib/account";
-import { ApiError, loginUrl, retry } from "@/lib/api";
+import { ApiError, loginUrl, retry, saveTrip } from "@/lib/api";
 import { limitMessage, tripFacts, tripTitle } from "@/lib/format";
 import { useRun } from "@/lib/useRun";
 
@@ -137,6 +137,12 @@ export function PlanScreen({ id }: { id: string }) {
       stateOf={stateOf}
       running={running}
       mapSource={finished ? `/runs/${id}` : undefined}
+      booking={status === "approved" ? {
+        bookings: run.bookings ?? {},
+        // Plans are deleted after 30 days, so bookings live with a saved trip.
+        tripId: async () => run.saved_trip_id ?? (await saveTrip(id)).trip_id,
+        onChange: refresh,
+      } : undefined}
     />
   );
 

@@ -136,6 +136,8 @@ class HotelTool(BaseTool):
                 metadata={"verified": False},
             )
 
+        # The dates stay out of the search: with them it finds seasonal guides
+        # instead of pages with room rates.
         search = TavilyTool().run(
             query=(
                 f"best {preference} hotels in {destination} "

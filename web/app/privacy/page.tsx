@@ -12,7 +12,7 @@ export default function Privacy() {
   return (
     <article className={styles.page}>
       <h1>Privacy</h1>
-      <p className={styles.updated}>Last updated 27 December 2026</p>
+      <p className={styles.updated}>Last updated 1 January 2027</p>
 
       <h2>What we keep</h2>
       <ul>
@@ -21,8 +21,9 @@ export default function Privacy() {
           account id. We don’t get your password or anything else from your
           Google account.
         </li>
-        <li>Your trip requests, the plans we make for them and the changes you ask for.</li>
+        <li>Your trip requests, with any dates, number of travellers and passport country you add, the plans we make for them and the changes you ask for.</li>
         <li>Trips you save, and whether you approved past plans, so later plans can suit you better.</li>
+        <li>What you note as booked: the airline or hotel and what you paid. Only you can see it.</li>
         <li>How many trips and changes you’ve used today, for the daily limits.</li>
       </ul>
 
@@ -32,7 +33,9 @@ export default function Privacy() {
         work: Groq (the AI that writes the plan), Tavily (web search for
         flights, hotels and offers), OpenWeather (weather) and OpenStreetMap’s
         Nominatim (places on the map). We don’t send them your name or email.
-        The site runs on Vercel and the data is stored with Neon. We don’t sell
+        Links to Google Flights and Booking.com carry your
+        places, dates and number of travellers, only when you open them. The
+        site runs on Vercel and the data is stored with Neon. We don’t sell
         your data or show ads.
       </p>
 
@@ -45,7 +48,8 @@ export default function Privacy() {
       <h2>Shared links</h2>
       <p>
         When you share a saved trip, anyone with its link can see that trip
-        plan. They can’t see your name, your email or your other trips.
+        plan. They can’t see your name, your email, what you’ve booked or your
+        other trips.
       </p>
 
       <h2>How long we keep it</h2>

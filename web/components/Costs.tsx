@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { AGENTS } from "@/lib/agents";
 import { costBar, party } from "@/lib/costs";
 import { count, money } from "@/lib/format";
-import type { Plan } from "@/lib/types";
+import type { Bookings, Plan } from "@/lib/types";
 
 import styles from "./Costs.module.css";
 import { Bullets, Part, type PartState } from "./PlanParts";
@@ -21,7 +21,8 @@ const LINES = {
 const paint = (id: keyof typeof LINES, share = 0) =>
   ({ "--cost": `var(--cost-${id})`, "--share": share }) as CSSProperties;
 
-export function Costs({ plan, state }: { plan: Plan; state: PartState }) {
+/** `plan` already has what was paid in its costs; `bookings` says where. */
+export function Costs({ plan, state, bookings = {} }: { plan: Plan; state: PartState; bookings?: Bookings }) {
   const budget = plan.budget_report;
   const total = budget?.estimated_trip_cost;
   const part = {
@@ -44,6 +45,8 @@ export function Costs({ plan, state }: { plan: Plan; state: PartState }) {
   const left = limit - total;
   const { travellers } = party(plan.extracted_requirements);
   const bar = costBar(budget);
+  const isPaid = (id: string) => (id === "flights" && !!bookings.flight) || (id === "hotel" && !!bookings.hotel);
+  const somePaid = !!bookings.flight || !!bookings.hotel;
 
   return (
     <Part {...part}>
@@ -88,6 +91,7 @@ export function Costs({ plan, state }: { plan: Plan; state: PartState }) {
                       <Icon size={16} strokeWidth={2.25} aria-hidden="true" />
                     </span>
                     {label}
+                    {isPaid(id) && <span className={styles.paid}>Paid</span>}
                   </dt>
                   <dd className={styles.percent}>{percent < 1 ? "Under 1%" : `${percent}%`}</dd>
                   <dd className={styles.amount}>{money(amount)}</dd>
@@ -98,7 +102,13 @@ export function Costs({ plan, state }: { plan: Plan; state: PartState }) {
         </>
       )}
 
-      {budget.budget_reason && <p className={styles.reason}>{budget.budget_reason}</p>}
+      {somePaid ? (
+        <p className={styles.reason}>
+          “Paid” marks what you’ve booked. Everything else is still an estimate.
+        </p>
+      ) : (
+        budget.budget_reason && <p className={styles.reason}>{budget.budget_reason}</p>
+      )}
       {left < 0 && limit > 0 && !!budget.optimization_suggestions?.length && (
         <div className={styles.savings}>
           <h3>{count(budget.optimization_suggestions.length, "way", "ways")} to spend less</h3>

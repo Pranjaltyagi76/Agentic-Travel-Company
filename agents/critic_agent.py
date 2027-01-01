@@ -94,6 +94,8 @@ Rules
 - A hotel rating of 0 means the rating wasn't found. Don't list that.
 - "price_estimated" or "rating_estimated" means the pages we searched didn't
   give one. The traveller can see that, so don't list it.
+- A flight's "estimated_price" is for one adult: there and back if
+  "round_trip" is true, otherwise one way. The budget covers everyone both ways.
 - Day-by-day entries ending in "…" were shortened for this review. Don't
   call them incomplete.
 - Give at most three strengths, weaknesses and recommendations.

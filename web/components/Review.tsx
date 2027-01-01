@@ -46,8 +46,8 @@ export function Review({ run, title, onRefresh, onResume }: Props) {
           Plan approved
         </h2>
         <p>
-          Nothing has been booked. Use this plan to book your own flights and
-          hotel, and check the prices first.
+          We haven’t booked anything. Use the links beside each flight and hotel
+          to check prices and book, then mark them as booked.
         </p>
         <TripActions runId={run.run_id} savedTripId={run.saved_trip_id} title={title} />
         <Link href="/">Plan another trip</Link>

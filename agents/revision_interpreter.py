@@ -1,4 +1,5 @@
 import re
+from datetime import date
 
 from config.llm import (
     llm_light as llm
@@ -31,8 +32,18 @@ Schema
     "reduce_budget": false,
     "hotel_preference": null,
     "transport_preference": null,
-    "travel_style": null
+    "travel_style": null,
+    "depart_date": null,
+    "travelers": null,
+    "passport": null
 }}
+
+Rules
+- Leave everything the user did not ask to change as null.
+- "depart_date" is the new leaving date as YYYY-MM-DD. Today is
+  {date.today().isoformat()}.
+- "travelers" is the new total number of people.
+- "passport" is the country that issued the travellers' passports.
 
 User Request
 
