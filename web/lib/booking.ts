@@ -31,6 +31,22 @@ export function flightsUrl(trip: Requirements = {}, airline?: string) {
   })}`;
 }
 
+/** A route through a day's places, in order. Google documents this one:
+    developers.google.com/maps/documentation/urls */
+export function directionsUrl(places: string[], destination = "") {
+  const stops = [...new Set(places)].map((place) =>
+    place.toLowerCase().includes(destination.toLowerCase()) ? place : `${place}, ${destination}`);
+  if (!stops.length) return undefined;
+  const between = stops.slice(1, -1);
+  return `https://www.google.com/maps/dir/?${new URLSearchParams({
+    api: "1",
+    // A single place gets directions from wherever they are.
+    ...(stops.length > 1 && { origin: stops[0] }),
+    destination: stops[stops.length - 1],
+    ...(between.length && { waypoints: between.join("|") }),
+  })}`;
+}
+
 /** Booking.com, for one hotel or for the whole place. */
 export function hotelsUrl(trip: Requirements = {}, hotel?: string) {
   if (!trip.destination) return undefined;

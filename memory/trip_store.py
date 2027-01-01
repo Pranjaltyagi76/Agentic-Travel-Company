@@ -38,6 +38,12 @@ class TripStore:
             "PRIMARY KEY (trip_id, kind))"
         ))
 
+        # Their packing list, private for the same reason.
+        db.setup(lambda conn: conn.execute(
+            "CREATE TABLE IF NOT EXISTS trip_packing ("
+            "trip_id TEXT PRIMARY KEY, items_json TEXT)"
+        ))
+
     def save_trip(self, user_id, plan, run_id=""):
         """Persist a plan under user_id; return its share id.
 
@@ -96,7 +102,45 @@ class TripStore:
             "DELETE FROM trip_bookings WHERE trip_id = ? AND kind = ?",
             (trip_id, kind))
 
+    def packing(self, trip_id):
+        """The packing list, or None if it was never changed."""
+        rows = self._db.query(
+            "SELECT items_json FROM trip_packing WHERE trip_id = ?",
+            (trip_id,))
+        return json.loads(rows[0][0]) if rows else None
+
+    def pack(self, trip_id, items):
+        self._db.execute(
+            "INSERT INTO trip_packing (trip_id, items_json) VALUES (?, ?) "
+            "ON CONFLICT (trip_id) "
+            "DO UPDATE SET items_json = excluded.items_json",
+            (trip_id, json.dumps(items)))
+
+    def change_plan(self, trip_id, change):
+        """Replace a plan with `change(plan)`; returns the new one.
+
+        Returns None if others kept changing it at the same moment: writing
+        only over what was read means no one's edit is silently lost.
+        """
+        for _ in range(5):
+            rows = self._db.query(
+                "SELECT plan_json FROM saved_trips WHERE trip_id = ?",
+                (trip_id,))
+            if not rows:
+                return None
+            plan = change(json.loads(rows[0][0]))
+            if self._db.execute(
+                "UPDATE saved_trips SET plan_json = ? "
+                "WHERE trip_id = ? AND plan_json = ?",
+                (json.dumps(plan, default=str), trip_id, rows[0][0]),
+            ):
+                return plan
+        return None
+
     def delete_all(self, user_id):
+        self._db.execute(
+            "DELETE FROM trip_packing WHERE trip_id IN "
+            "(SELECT trip_id FROM saved_trips WHERE user_id = ?)", (user_id,))
         self._db.execute(
             "DELETE FROM trip_bookings WHERE trip_id IN "
             "(SELECT trip_id FROM saved_trips WHERE user_id = ?)", (user_id,))
@@ -140,6 +184,8 @@ class TripStore:
         if deleted:
             self._db.execute(
                 "DELETE FROM trip_bookings WHERE trip_id = ?", (trip_id,))
+            self._db.execute(
+                "DELETE FROM trip_packing WHERE trip_id = ?", (trip_id,))
         return deleted
 
 

@@ -46,6 +46,8 @@ PLAN_KEYS = (
     "supervisor_report", "trip_approved", "corrective_actions",
     "critic_report",
     "revision_history", "revision_count",
+    # Only on saved trips that were changed by hand (backend/trip_edits.py).
+    "chosen", "edited",
 )
 
 # The tool behind each research agent, as named in tool_logs.

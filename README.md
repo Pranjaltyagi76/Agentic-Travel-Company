@@ -59,6 +59,8 @@ Built, hardened, and covered by **234 automated tests** with CI, and runs entire
 | ✈️🏨 **Flight & hotel options** | Extracted from live web search, prices converted at the day’s exchange rates, and guessed ones marked |
 | 🔗 **Booking links** | Each flight and hotel opens on Google Flights or Booking.com with your dates and travellers filled in |
 | 🧾 **Booking tracker** | Mark what you booked and what you paid, and the trip cost updates; only you can see it |
+| ✏️ **Edit it yourself** | Change any day or pick another flight or hotel after approving; no AI, so no limits |
+| 🧳 **Packing list, calendar & directions** | A checklist started from the plan, an .ics file with each day, and each day's route on Google Maps |
 | 🍽️ **Follows your preferences** | Food preferences reach every meal, and the reviewer checks each day against what you asked for |
 | 🌦️ **Weather for your dates** | A forecast when the trip is close enough, or what those dates were like in the last five years |
 | 🗺️ **Interactive map** | Each day's places on an OpenStreetMap map, looked up with Nominatim and cached |

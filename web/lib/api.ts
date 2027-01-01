@@ -1,4 +1,4 @@
-import type { AgentEvent, Booking, BookingKind, Bookings, Limit, MapData, Me, Plan, Run, RunStatus, SavedTrip } from "./types";
+import type { AgentEvent, Booking, BookingKind, Bookings, Day, Limit, MapData, Me, PackingItem, Plan, Run, RunStatus, SavedTrip } from "./types";
 
 /**
  * The server answered, but refused. `status` is the HTTP status code; a 429
@@ -13,6 +13,12 @@ export class ApiError extends Error {
     super(`Request failed with status ${status}`);
   }
 }
+
+/** What to say when something the person changed couldn't be saved. */
+export const saveProblem = (error: unknown) =>
+  error instanceof ApiError && error.status === 401
+    ? "Your sign-in has ended. Reload the page to sign in again."
+    : "That didn’t go through. Check your connection and try again.";
 
 type Options = { method?: "POST" | "PUT" | "DELETE"; body?: unknown };
 
@@ -86,6 +92,8 @@ export const getMap = (source: PlanSource) => request<MapData>(`${source}/map`);
 
 export const pdfUrl = (source: PlanSource) => `/api${source}/pdf`;
 
+export const calendarUrl = (source: PlanSource) => `/api${source}/calendar`;
+
 export const saveTrip = (runId: string) =>
   request<{ trip_id: string }>("/trips", { body: { run_id: runId } });
 
@@ -94,10 +102,22 @@ export const listTrips = () => request<SavedTrip[]>("/trips");
 export const deleteTrip = (id: string) => request<void>(`/trips/${id}`, { method: "DELETE" });
 
 export const getTrip = (id: string) =>
-  request<{ trip_id: string; plan: Plan; mine?: boolean; bookings?: Bookings }>(`/trips/${id}`);
+  request<{ trip_id: string; plan: Plan; mine?: boolean; bookings?: Bookings; packing?: PackingItem[] | null }>(`/trips/${id}`);
 
 export const book = (tripId: string, kind: BookingKind, booking: Booking) =>
   request<Bookings>(`/trips/${tripId}/bookings/${kind}`, { method: "PUT", body: booking });
 
 export const unbook = (tripId: string, kind: BookingKind) =>
   request<Bookings>(`/trips/${tripId}/bookings/${kind}`, { method: "DELETE" });
+
+// Changes by hand. They use no AI, so they don't count towards the limits.
+
+/** `number` counts the days from 1, in the order they are shown. */
+export const editDay = (tripId: string, number: number, { day: _, ...parts }: Day) =>
+  request<{ plan: Plan }>(`/trips/${tripId}/days/${number}`, { method: "PUT", body: parts });
+
+export const chooseOption = (tripId: string, kind: BookingKind, option: number) =>
+  request<{ plan: Plan }>(`/trips/${tripId}/choice`, { method: "PUT", body: { kind, option } });
+
+export const savePacking = (tripId: string, items: PackingItem[]) =>
+  request<{ packing: PackingItem[] }>(`/trips/${tripId}/packing`, { method: "PUT", body: { items } });

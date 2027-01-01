@@ -3,7 +3,7 @@
 import { CircleCheck, Hotel, Luggage, Plane } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { ApiError, book, unbook } from "@/lib/api";
+import { book, saveProblem, unbook } from "@/lib/api";
 import { flightInTotal, hotelInTotal } from "@/lib/costs";
 import { money } from "@/lib/format";
 import type { Bookings as Booked, BookingKind, Plan } from "@/lib/types";
@@ -86,12 +86,7 @@ function Row({ kind, plan, bookings, tripId, onChange }: Props & { kind: Booking
       await onChange(await work(await tripId()));
       setEditing(false);
     } catch (error) {
-      setProblem({
-        at: "form",
-        message: error instanceof ApiError && error.status === 401
-          ? "Your sign-in has ended. Reload the page to sign in again."
-          : "That didn’t go through. Check your connection and try again.",
-      });
+      setProblem({ at: "form", message: saveProblem(error) });
     } finally {
       setBusy(false);
     }

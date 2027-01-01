@@ -516,12 +516,16 @@ def _cheapest(options, key):
     return min(prices) if prices else 0
 
 
-def reconcile_budget(budget_report, requirements, flights, hotels):
+def reconcile_budget(budget_report, requirements, flights, hotels,
+                     chosen=None):
     """Price flights and the hotel from the options actually found.
 
     The budget agent runs beside the flight and hotel agents, so it can only
     guess those two lines. Once their results are in, replace the guesses so
     the cost matches what the plan shows. Safe to run more than once.
+
+    `chosen` holds the position of the "flight" and "hotel" the traveller
+    picked; without one, the cheapest counts.
     """
     report = dict(budget_report or {})
     if not report.get("estimated_trip_cost"):
@@ -530,7 +534,13 @@ def reconcile_budget(budget_report, requirements, flights, hotels):
     requirements = requirements or {}
     travelers = max(int(requirements.get("travelers") or 1), 1)
     days = int(requirements.get("days") or 0)
+    chosen = chosen or {}
     basis = []
+
+    if "flight" in chosen:
+        flights = [flights[chosen["flight"]]]
+    if "hotel" in chosen:
+        hotels = [hotels[chosen["hotel"]]]
 
     priced = [f for f in flights or [] if return_fare(f) > 0]
     if priced:
@@ -539,10 +549,12 @@ def reconcile_budget(budget_report, requirements, flights, hotels):
         report["flight_cost"] = int(return_fare(cheapest) * travelers)
         people = _plural(travelers, "traveller")
         guess = " (an AI estimate)" if cheapest.get("price_estimated") else ""
+        which = (f"the {cheapest.get('airline') or 'flight'} fare you chose"
+                 if "flight" in chosen else "the cheapest fare found")
         basis.append(
-            f"Flights use the cheapest fare found, {fare} return{guess}, for {people}."
+            f"Flights use {which}, {fare} return{guess}, for {people}."
             if cheapest.get("round_trip") else
-            f"Flights use the cheapest fare found, {fare} each way{guess}, "
+            f"Flights use {which}, {fare} each way{guess}, "
             f"for {people} going and coming back."
         )
 
@@ -553,8 +565,10 @@ def reconcile_budget(budget_report, requirements, flights, hotels):
         report["hotel_cost"] = int(night * nights * rooms)
         guessed = any(h.get("price_estimated") for h in hotels
                       if h.get("price_per_night") == night)
+        which = (f"{hotels[0].get('hotel_name') or 'the one'}, as you chose"
+                 if "hotel" in chosen else "the cheapest one listed")
         basis.append(
-            f"The hotel uses the cheapest one listed, {_rupees(night)} a night "
+            f"The hotel uses {which}, {_rupees(night)} a night "
             f"{'(an AI estimate) ' if guessed else ''}"
             f"for {_plural(nights, 'night')} and {_plural(rooms, 'room')}."
         )

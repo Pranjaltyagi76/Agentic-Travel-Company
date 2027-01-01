@@ -42,7 +42,7 @@ afterEach(() => {
 
 test("saving an approved plan adds it to your trips", async () => {
   reply = () => ({ status: 201, body: { trip_id: TRIP } });
-  render(<TripActions runId={RUN} title="3 days in Goa" />);
+  render(<TripActions plan={{}} runId={RUN} title="3 days in Goa" />);
   expect(screen.getByRole("link", { name: "Download PDF" }).getAttribute("href")).toBe(
     `/api/runs/${RUN}/pdf`,
   );
@@ -59,7 +59,7 @@ test("saving an approved plan adds it to your trips", async () => {
 
   // Coming back to the plan later: already saved.
   cleanup();
-  render(<TripActions runId={RUN} savedTripId={TRIP} title="3 days in Goa" />);
+  render(<TripActions plan={{}} runId={RUN} savedTripId={TRIP} title="3 days in Goa" />);
   expect(screen.queryByRole("button", { name: "Save to your trips" })).toBeNull();
   expect(screen.getByText(/Saved to/)).toBeTruthy();
 });
@@ -68,7 +68,7 @@ test("sharing saves the plan, then copies a read-only link", async () => {
   reply = () => ({ status: 201, body: { trip_id: TRIP } });
   const user = userEvent.setup();
   const copy = vi.spyOn(navigator.clipboard, "writeText");
-  render(<TripActions runId={RUN} title="3 days in Goa" />);
+  render(<TripActions plan={{}} runId={RUN} title="3 days in Goa" />);
   await user.click(screen.getByRole("button", { name: "Share a link" }));
   expect(await screen.findByText(/Link copied/)).toBeTruthy();
   expect(copy).toHaveBeenCalledWith(`${location.origin}/trip/${TRIP}`);
@@ -77,7 +77,7 @@ test("sharing saves the plan, then copies a read-only link", async () => {
 test("the share sheet is used where there is one", async () => {
   const share = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { ...navigator, share });
-  render(<TripActions tripId={TRIP} title="3 days in Goa" />);
+  render(<TripActions plan={{}} tripId={TRIP} title="3 days in Goa" />);
   expect(screen.queryByRole("button", { name: "Save to your trips" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Share a link" }));
   expect(share).toHaveBeenCalledWith({
@@ -89,7 +89,7 @@ test("the share sheet is used where there is one", async () => {
 
 test("a failed save says so and can be repeated", async () => {
   reply = () => ({ status: 500 });
-  render(<TripActions runId={RUN} title="Goa" />);
+  render(<TripActions plan={{}} runId={RUN} title="Goa" />);
   await userEvent.click(screen.getByRole("button", { name: "Save to your trips" }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/try again/);
   expect(screen.getByRole("button", { name: "Save to your trips" })).toBeTruthy();

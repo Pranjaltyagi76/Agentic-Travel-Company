@@ -7,13 +7,19 @@ import { hotelInTotal, party, stayCost } from "@/lib/costs";
 import { count, money } from "@/lib/format";
 import type { Plan } from "@/lib/types";
 
+import { Choice } from "./Choice";
 import { ChooseDates } from "./Flights";
 import styles from "./Hotels.module.css";
 import { Estimate, Origin, Part, type PartState } from "./PlanParts";
 import { SiteLink } from "./SiteLink";
 import { Bone } from "./Skeleton";
 
-export function Hotels({ plan, state }: { plan: Plan; state: PartState }) {
+export function Hotels({ plan, state, choose }: {
+  plan: Plan;
+  state: PartState;
+  /** For the owner, until they book one: use this option in the total. */
+  choose?: (option: number) => Promise<unknown>;
+}) {
   const { hotel_options: hotels, extracted_requirements: trip } = plan;
   const { nights, rooms } = party(trip);
   const chosen = hotelInTotal(plan);
@@ -75,7 +81,8 @@ export function Hotels({ plan, state }: { plan: Plan; state: PartState }) {
                         {rooms > 1 && `, ${count(rooms, "room")}`}
                       </p>
                     )}
-                    {index === chosen && <p className={styles.chosen}>Used in your total</p>}
+                    <Choice chosen={index === chosen} about={hotel.hotel_name} className={styles.chosen}
+                    pick={settled && choose && !!stay ? () => choose(index) : undefined} />
                     {settled && plan.hotel_source !== "Dummy" && (
                       <SiteLink href={hotelsUrl(trip, hotel.hotel_name)} about={hotel.hotel_name}>
                         Check on Booking.com

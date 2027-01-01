@@ -36,6 +36,8 @@ from backend.limits import LimitReached, Limits
 from backend.places import locate_plan
 from backend.run_service import RunService, public_plan
 from backend.run_store import APPROVED, AWAITING_REVIEW, RUNNING
+from backend.trip_edits import (
+    CantEdit, Choice, DayPlan, PackingList, choose, edit_day)
 from config.logging_config import get_logger
 from memory.company_memory import add_trip_memory, forget_user
 from state.trip_details import TripDetails
@@ -150,10 +152,19 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             raise HTTPException(404, "Trip plan not found")
         return run
 
+    def current_plan(run, trip_id):
+        """A run's plan, with what its owner changed after approving it."""
+        saved = (trips.get_trip(trip_id)
+                 if trip_id and run.status == APPROVED else None)
+        if saved and saved.get("edited"):
+            return public_plan(saved)
+        return service.plan(run.run_id)
+
     def finished_plan(run_id, user):
-        if find_run(run_id, user).status not in (AWAITING_REVIEW, APPROVED):
+        run = find_run(run_id, user)
+        if run.status not in (AWAITING_REVIEW, APPROVED):
             raise HTTPException(409, "This trip plan isn't ready yet")
-        return service.plan(run_id)
+        return current_plan(run, trips.trip_for_run(user.user_id, run_id))
 
     def pdf(plan):
         # Imported here because it is slow to load and rarely needed.
@@ -164,6 +175,16 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             headers={"Content-Disposition":
                      f'attachment; filename="{pdf_filename(plan)}"'},
         )
+
+    def calendar(plan, source):
+        from backend.calendar_export import build_calendar   # Slow, as above.
+
+        text = build_calendar(plan, source)
+        if text is None:
+            raise HTTPException(409, "This trip has no dates to put in")
+        return Response(
+            text, media_type="text/calendar; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="trip.ics"'})
 
     @app.get("/api/health")
     def health():
@@ -263,8 +284,8 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
     @app.get("/api/runs/{run_id}")
     def get_run(run_id: Id, user: Me):
         run = find_run(run_id, user)
-        plan = service.plan(run_id)
         trip_id = trips.trip_for_run(user.user_id, run_id)
+        plan = current_plan(run, trip_id)
         return {
             "run_id": run_id,
             "query": run.query,
@@ -274,6 +295,7 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             "revisions_left": MAX_REVISIONS - plan.get("revision_count", 0),
             "saved_trip_id": trip_id,
             "bookings": trips.bookings(trip_id) if trip_id else {},
+            "packing": trips.packing(trip_id) if trip_id else None,
             "plan": plan,
         }
 
@@ -382,6 +404,10 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
     def run_pdf(run_id: Id, user: Me):
         return pdf(finished_plan(run_id, user))
 
+    @app.get("/api/runs/{run_id}/calendar")
+    def run_calendar(run_id: Id, user: Me):
+        return calendar(finished_plan(run_id, user), run_id)
+
     @app.get("/api/runs/{run_id}/map")
     def run_map(run_id: Id, user: Me):
         """Places to show on a map. If `complete` is false, ask again."""
@@ -413,7 +439,8 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
                  user: Annotated[User | None, Depends(current_user)]):
         """Anyone with the link can view a saved trip.
 
-        What was booked, and for how much, is only for its owner.
+        What was booked, and for how much, is only for its owner, and so is
+        the packing list.
         """
         plan = find_trip(trip_id)
         mine = user is not None and trips.owns(trip_id, user.user_id)
@@ -422,6 +449,7 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
             "plan": plan,
             "mine": mine,
             "bookings": trips.bookings(trip_id) if mine else {},
+            "packing": trips.packing(trip_id) if mine else None,
         }
 
     def own_trip(trip_id: Id, user: Me):
@@ -442,6 +470,38 @@ def create_app(service, trips, db, google=None, accounts=None, limits=None):
     def unbook(trip_id: OwnTrip, kind: Kind):
         trips.unbook(trip_id, kind)
         return trips.bookings(trip_id)
+
+    def change_trip(trip_id, change):
+        try:
+            plan = trips.change_plan(trip_id, change)
+        except CantEdit as exc:
+            raise HTTPException(422, str(exc)) from None
+        if plan is None:
+            raise HTTPException(409, "This trip is being changed elsewhere")
+        return {"plan": find_trip(trip_id)}
+
+    # Edits by hand. No agents run, so these don't count towards the limits.
+
+    @app.put("/api/trips/{trip_id}/days/{number}")
+    def change_day(trip_id: OwnTrip, number: int, body: DayPlan):
+        """Replace one day, counting from 1; answers with the new plan."""
+        return change_trip(
+            trip_id, lambda plan: edit_day(plan, number, body))
+
+    @app.put("/api/trips/{trip_id}/choice")
+    def change_choice(trip_id: OwnTrip, body: Choice):
+        """Count a different flight or hotel in the total."""
+        return change_trip(trip_id, lambda plan: choose(plan, body))
+
+    @app.put("/api/trips/{trip_id}/packing")
+    def change_packing(trip_id: OwnTrip, body: PackingList):
+        """Replace the whole packing list."""
+        trips.pack(trip_id, body.model_dump()["items"])
+        return {"packing": trips.packing(trip_id)}
+
+    @app.get("/api/trips/{trip_id}/calendar")
+    def trip_calendar(trip_id: Id):
+        return calendar(find_trip(trip_id), trip_id)
 
     @app.get("/api/trips/{trip_id}/pdf")
     def trip_pdf(trip_id: Id):

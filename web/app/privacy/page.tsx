@@ -24,6 +24,7 @@ export default function Privacy() {
         <li>Your trip requests, with any dates, number of travellers and passport country you add, the plans we make for them and the changes you ask for.</li>
         <li>Trips you save, and whether you approved past plans, so later plans can suit you better.</li>
         <li>What you note as booked: the airline or hotel and what you paid. Only you can see it.</li>
+        <li>Changes you make to a saved trip, and your packing list. Only you can see the packing list.</li>
         <li>How many trips and changes you’ve used today, for the daily limits.</li>
       </ul>
 
@@ -33,8 +34,9 @@ export default function Privacy() {
         work: Groq (the AI that writes the plan), Tavily (web search for
         flights, hotels and offers), Open-Meteo and OpenWeather (weather) and OpenStreetMap’s
         Nominatim (places on the map). We don’t send them your name or email.
-        Links to Google Flights and Booking.com carry your
-        places, dates and number of travellers, only when you open them. The
+        Links to Google Flights, Booking.com and Google Maps carry your
+        places, and for bookings your dates and number of travellers, only when
+        you open them. The
         site runs on Vercel and the data is stored with Neon. We don’t sell
         your data or show ads.
       </p>
@@ -48,8 +50,8 @@ export default function Privacy() {
       <h2>Shared links</h2>
       <p>
         When you share a saved trip, anyone with its link can see that trip
-        plan. They can’t see your name, your email, what you’ve booked or your
-        other trips.
+        plan and your changes to it. They can’t see your name, your email, what
+        you’ve booked, your packing list or your other trips.
       </p>
 
       <h2>How long we keep it</h2>

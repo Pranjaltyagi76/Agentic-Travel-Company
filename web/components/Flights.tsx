@@ -6,13 +6,19 @@ import { flightEnd, flightInTotal, returnFare } from "@/lib/costs";
 import { money } from "@/lib/format";
 import type { Plan } from "@/lib/types";
 
+import { Choice } from "./Choice";
 import styles from "./Flights.module.css";
 import { Estimate, Origin, Part, type PartState } from "./PlanParts";
 import { SiteLink } from "./SiteLink";
 import { Bone } from "./Skeleton";
 
 /** Flights in the shape of boarding passes: route on the ticket, fare on the stub. */
-export function Flights({ plan, state }: { plan: Plan; state: PartState }) {
+export function Flights({ plan, state, choose }: {
+  plan: Plan;
+  state: PartState;
+  /** For the owner, until they book one: use this option in the total. */
+  choose?: (option: number) => Promise<unknown>;
+}) {
   const { flight_options: flights, extracted_requirements: trip } = plan;
   const chosen = flightInTotal(plan);
   const settled = state === "settled";
@@ -62,7 +68,8 @@ export function Flights({ plan, state }: { plan: Plan; state: PartState }) {
                   ) : (
                     <p>Price not found</p>
                   )}
-                  {index === chosen && <p className={styles.chosen}>Used in your total</p>}
+                  <Choice chosen={index === chosen} about={flight.airline} className={styles.chosen}
+                    pick={settled && choose && flight.estimated_price > 0 ? () => choose(index) : undefined} />
                   {settled && plan.flight_source !== "Dummy" && (
                     <SiteLink href={flightsUrl(trip, flight.airline)} about={flight.airline}>
                       Check fares

@@ -45,19 +45,26 @@ export function stayCost(perNight: number, trip?: Requirements) {
   return perNight > 0 && nights ? perNight * nights * rooms : undefined;
 }
 
-/** The option the total is worked out from: the first one whose price gives
-    that cost line. None before the supervisor has put real prices in. */
-export function flightInTotal({ flight_options, budget_report, extracted_requirements }: Plan) {
+/** The option the total is worked out from: the one the owner picked, or else
+    the first one whose price gives that cost line. None before the supervisor has put real prices in. */
+export function flightInTotal({ flight_options, budget_report, extracted_requirements, chosen }: Plan) {
   const { travellers } = party(extracted_requirements);
-  return pricedAt(budget_report?.flight_cost, flight_options, (f) => returnFare(f) * travellers);
+  return pricedAt(budget_report?.flight_cost, flight_options, (f) => returnFare(f) * travellers, chosen?.flight);
 }
 
-export function hotelInTotal({ hotel_options, budget_report, extracted_requirements }: Plan) {
-  return pricedAt(budget_report?.hotel_cost, hotel_options, (h) => stayCost(h.price_per_night, extracted_requirements));
+export function hotelInTotal({ hotel_options, budget_report, extracted_requirements, chosen }: Plan) {
+  return pricedAt(budget_report?.hotel_cost, hotel_options, (h) => stayCost(h.price_per_night, extracted_requirements), chosen?.hotel);
 }
 
-const pricedAt = <T,>(line: number | undefined, options: T[] = [], cost: (option: T) => number | undefined) =>
-  line ? options.findIndex((option) => cost(option) === line) : -1;
+function pricedAt<T>(
+  line: number | undefined, options: T[] = [], cost: (option: T) => number | undefined, picked = -1,
+) {
+  if (!line) return -1;
+  // Two options can cost the same, so the pick goes first. Once one is
+  // booked the line is what was paid, and no option gives it.
+  if (options[picked] && cost(options[picked]) === line) return picked;
+  return options.findIndex((option) => cost(option) === line);
+}
 
 /**
  * The cost lines as shares of one bar. The bar is as long as the budget, or

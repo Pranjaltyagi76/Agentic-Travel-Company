@@ -293,9 +293,9 @@ export const mapOf = (plan) => ({
   center: at("Bali", -8.65, 115.2167),
   days: (plan.itinerary ?? []).map(({ day, places }) => ({
     day,
-    places: places.map((name) => COORDINATES[name]),
+    places: places.map((name) => COORDINATES[name]).filter(Boolean),
   })),
-  missing: [],
+  missing: (plan.itinerary ?? []).flatMap(({ places }) => places.filter((name) => !COORDINATES[name])),
   complete: true,
 });
 

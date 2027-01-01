@@ -137,11 +137,13 @@ export function PlanScreen({ id }: { id: string }) {
       stateOf={stateOf}
       running={running}
       mapSource={finished ? `/runs/${id}` : undefined}
-      booking={status === "approved" ? {
+      owner={status === "approved" ? {
         bookings: run.bookings ?? {},
-        // Plans are deleted after 30 days, so bookings live with a saved trip.
+        packing: run.packing,
+        // Plans are deleted after 30 days, so changes live with a saved trip.
         tripId: async () => run.saved_trip_id ?? (await saveTrip(id)).trip_id,
-        onChange: refresh,
+        // The packing list keeps itself up to date once the trip is saved.
+        onChange: ({ packing }) => (packing && run.saved_trip_id ? undefined : refresh()),
       } : undefined}
     />
   );

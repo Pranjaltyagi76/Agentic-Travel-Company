@@ -47,9 +47,10 @@ export function Review({ run, title, onRefresh, onResume }: Props) {
         </h2>
         <p>
           We haven’t booked anything. Use the links beside each flight and hotel
-          to check prices and book, then mark them as booked.
+          to check prices and book, then mark them as booked. You can still
+          change days, flights and hotels yourself, as often as you like.
         </p>
-        <TripActions runId={run.run_id} savedTripId={run.saved_trip_id} title={title} />
+        <TripActions runId={run.run_id} savedTripId={run.saved_trip_id} title={title} plan={run.plan} />
         <Link href="/">Plan another trip</Link>
       </section>
     );

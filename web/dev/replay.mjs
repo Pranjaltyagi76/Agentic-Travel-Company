@@ -65,8 +65,10 @@ const runs = new Map([
   [id(8), makeRun({ changes: 1, events: [...past(PLANNING), ...past(revision("Make it 4 days"), 90_000)] })],
 ]);
 const trips = new Map([[id(4), { run: id(4), created_at: "2026-12-26T10:00:00" }]]);
-/** What was booked, by trip. */
+/** What was booked and packed, and plans changed by hand, by trip. */
 const bookings = new Map();
+const packing = new Map();
+const edited = new Map();
 
 const STATES = [
   ["/live", "Watch a new plan being made"],
@@ -108,8 +110,25 @@ const describe = (runId, run) => ({
   revisions_left: 5 - run.changes,
   saved_trip_id: tripOf(runId),
   bookings: bookings.get(tripOf(runId)) ?? {},
-  plan: planOf(run),
+  packing: packing.get(tripOf(runId)) ?? null,
+  plan: edited.get(tripOf(runId)) ?? planOf(run),
 });
+
+/** As in backend/trip_edits.py, without its checks. */
+function pick(plan, { kind, option }) {
+  const { travelers = 1, days = 1 } = plan.extracted_requirements;
+  const budget = { ...plan.budget_report };
+  if (kind === "flight") {
+    const { estimated_price, round_trip } = plan.flight_options[option];
+    budget.flight_cost = estimated_price * (round_trip ? 1 : 2) * travelers;
+  } else {
+    budget.hotel_cost = plan.hotel_options[option].price_per_night * Math.max(days - 1, 1) * Math.ceil(travelers / 2);
+  }
+  budget.estimated_trip_cost = ["flight", "hotel", "food", "transport", "activities"]
+    .reduce((sum, line) => sum + (budget[`${line}_cost`] ?? 0), 0);
+  budget.budget_reason = `You chose the ${kind} used here. Food, local transport and activities are rough estimates.`;
+  return { ...plan, edited: true, chosen: { ...plan.chosen, [kind]: option }, budget_report: budget };
+}
 
 const limits = {
   trips_left: 2,
@@ -215,18 +234,32 @@ async function handle(request, response) {
       trips.delete(itemId);
       return reply(204);
     }
-    const plan = planOf(runs.get(trip.run));
+    const plan = edited.get(itemId) ?? planOf(runs.get(trip.run));
     if (!action) {
-      return reply(200, { trip_id: itemId, plan, mine: signedIn, bookings: (signedIn && bookings.get(itemId)) || {} });
+      return reply(200, { trip_id: itemId, plan, mine: signedIn, bookings: (signedIn && bookings.get(itemId)) || {},
+        packing: (signedIn && packing.get(itemId)) || null });
+    }
+    if (action === "map") return reply(200, mapOf(plan));
+    if (!signedIn) return reply(401, { detail: "Sign in to continue" });
+    if (action === "packing") {
+      packing.set(itemId, (await bodyOf(request)).items);
+      return reply(200, { packing: packing.get(itemId) });
+    }
+    if (action === "days" || action === "choice") {
+      const body = await bodyOf(request);
+      edited.set(itemId, action === "choice" ? pick(plan, body) : {
+        ...plan,
+        edited: true,
+        itinerary: plan.itinerary.map((day, i) => (i === item - 1 ? { day: day.day, ...body } : day)),
+      });
+      return reply(200, { plan: edited.get(itemId) });
     }
     if (action === "bookings") {
-      if (!signedIn) return reply(401, { detail: "Sign in to continue" });
       const others = { ...bookings.get(itemId) };
       delete others[item];
       bookings.set(itemId, request.method === "PUT" ? { ...others, [item]: await bodyOf(request) } : others);
       return reply(200, bookings.get(itemId));
     }
-    if (action === "map") return reply(200, mapOf(plan));
   }
 
   if (!signedIn) return reply(401, { detail: "Sign in to continue" });

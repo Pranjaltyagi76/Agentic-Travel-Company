@@ -1,22 +1,24 @@
 "use client";
 
-import { Bookmark, Download, Share2 } from "lucide-react";
+import { Bookmark, CalendarPlus, Download, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
-import { pdfUrl, saveTrip } from "@/lib/api";
+import { calendarUrl, pdfUrl, saveTrip } from "@/lib/api";
+import type { Plan } from "@/lib/types";
 
 import { Button } from "./Button";
 import buttons from "./Button.module.css";
 import styles from "./TripActions.module.css";
 
-type Props =
+type Props = { title: string; plan: Plan } & (
   /** An approved plan: it can be saved, and sharing saves it. */
-  | { runId: string; savedTripId?: string | null; tripId?: never; title: string }
+  | { runId: string; savedTripId?: string | null; tripId?: never }
   /** A saved trip, opened from its link. */
-  | { tripId: string; runId?: never; savedTripId?: never; title: string };
+  | { tripId: string; runId?: never; savedTripId?: never }
+);
 
-export function TripActions({ runId, savedTripId, tripId: givenTrip, title }: Props) {
+export function TripActions({ runId, savedTripId, tripId: givenTrip, title, plan }: Props) {
   const [savedHere, setTripId] = useState<string>();
   // Noting a booking saves the plan too, after this was first shown.
   const tripId = givenTrip ?? savedTripId ?? savedHere;
@@ -95,6 +97,13 @@ export function TripActions({ runId, savedTripId, tripId: givenTrip, title }: Pr
         <Download size={20} aria-hidden="true" />
         Download PDF
       </a>
+      {/* A calendar needs to know which days. */}
+      {!!plan.extracted_requirements?.depart_date && !!plan.itinerary?.length && (
+        <a className={`${buttons.button} ${buttons.secondary}`} href={calendarUrl(source)} download>
+          <CalendarPlus size={20} aria-hidden="true" />
+          Add to calendar
+        </a>
+      )}
       <p role="status" className={styles.status}>
         {runId && tripId && (
           <>

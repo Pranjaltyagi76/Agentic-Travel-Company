@@ -1,0 +1,19 @@
+.use {
+  justify-self: start;
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.error {
+  color: var(--alert);
+  font-weight: 600;
+}

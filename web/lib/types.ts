@@ -102,6 +102,10 @@ export type Plan = {
   revision_count?: number;
   /** Every change asked for, oldest first. */
   revision_history?: { comments?: string }[];
+  /** Positions of the flight and hotel the owner picked for the total. */
+  chosen?: Partial<Record<BookingKind, number>>;
+  /** Changed by hand since the agents finished. */
+  edited?: boolean;
 };
 
 /** An offer from a web page. `url` is the page it came from. */
@@ -134,6 +138,8 @@ export type Booking = { name: string; paid: number };
 
 export type Bookings = Partial<Record<BookingKind, Booking>>;
 
+export type PackingItem = { name: string; packed: boolean };
+
 export type Run = {
   run_id: string;
   query: string;
@@ -143,6 +149,8 @@ export type Run = {
   /** The saved trip made from this plan, if it was saved. */
   saved_trip_id?: string | null;
   bookings?: Bookings;
+  /** Nothing until the packing list is first changed. */
+  packing?: PackingItem[] | null;
   plan: Plan;
 };
 

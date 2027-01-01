@@ -199,6 +199,7 @@ export function Advice({ plan }: { plan: Plan }) {
   if (score === undefined && !weaknesses.length && !recommendations.length) return null;
   return (
     <Part title="Our reviewer’s notes" look={{ icon: ListChecks, line: "var(--line-trunk)" }} state="settled" empty="">
+      {plan.edited && <p className={styles.quiet}>Written before this plan was changed by hand.</p>}
       {score !== undefined && (
         <div className={styles.score}>
           <p>
